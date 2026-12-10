@@ -22,7 +22,9 @@ from backend.infra.postgres import Base
 if TYPE_CHECKING:
     from backend.modules.access_requests.model import AccessRequest
     from backend.modules.auth_users.model import User
-
+    from backend.modules.accidents.model import Accident
+    from backend.modules.insurance.model import Insurance
+    from backend.modules.inspections.model import InspectionRecord
 
 class VehicleTypeEnum(StrEnum):
     MOTORCYCLE = "motorcycle"
@@ -114,6 +116,7 @@ class Vehicle(Base):
         cascade="all, delete-orphan",
     )
 
+    accidents: Mapped[list["Accident"]] = relationship(back_populates="vehicle")
 
 class OwnershipHistory(Base):
     __tablename__ = "ownership_history"
@@ -125,10 +128,11 @@ class OwnershipHistory(Base):
         Index("ix_ownership_history_vehicle_id", "vehicle_id"),
         Index("ix_ownership_history_owner_nic", "owner_nic"),
         Index(
-            "ix_ownership_history_active_owner",
+            "uq_ownership_history_active_owner",
             "vehicle_id",
+            unique=True,
             postgresql_where="end_date IS NULL",
-        ),
+            )
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -152,3 +156,9 @@ class OwnershipHistory(Base):
     )
 
     vehicle: Mapped["Vehicle"] = relationship(back_populates="ownership_history")
+
+    insurances: Mapped[list["Insurance"]] = relationship(back_populates="vehicle",)
+
+    inspection_records: Mapped[list["InspectionRecord"]] = relationship(
+    back_populates="vehicle",
+    )
