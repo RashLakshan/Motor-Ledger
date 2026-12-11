@@ -67,13 +67,13 @@ class AccessRequestService:
         ownership_record: OwnershipHistory | None = self.repo.get_current_owner(
             vehicle.id
         )
-        if ownership_record is None or ownership_record.owner_id is None:
+        if ownership_record is None or not ownership_record.owner_nic:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Vehicle has no active current owner",
             )
 
-        owner_user: User | None = self.repo.get_owner_by_id(ownership_record.owner_id)
+        owner_user: User | None = self.repo.get_user_by_nic(ownership_record.owner_nic)
         if owner_user is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -101,10 +101,14 @@ class AccessRequestService:
                 detail="An active or pending access request already exists for this vehicle",
             )
 
+        initial_expiry: datetime = datetime.now(timezone.utc) + timedelta(
+            hours=self.settings.access_request_expire_hours
+        )
         created_request: AccessRequest = self.repo.create_pending_request(
             vehicle_id=vehicle.id,
             requester_id=current_user.id,
             owner_id=owner_user.id,
+            expires_at=initial_expiry,
         )
         return self._to_response(created_request, vehicle)
 
@@ -115,10 +119,7 @@ class AccessRequestService:
         """List outgoing access requests submitted by the current user."""
         self.repo.expire_stale_approved_requests(requester_id=current_user.id)
         rows = self.repo.list_by_requester(current_user.id)
-        return [
-            self._to_response(req, veh)
-            for req, veh, _, _ in rows
-        ]
+        return [self._to_response(req, veh) for req, veh, _, _ in rows]
 
     def list_incoming_requests(
         self,
@@ -127,10 +128,7 @@ class AccessRequestService:
         """List incoming access requests where the current user is the target owner."""
         self.repo.expire_stale_approved_requests(owner_id=current_user.id)
         rows = self.repo.list_by_owner(current_user.id)
-        return [
-            self._to_response(req, veh)
-            for req, veh, _, _ in rows
-        ]
+        return [self._to_response(req, veh) for req, veh, _, _ in rows]
 
     def respond_to_request(
         self,
@@ -147,7 +145,7 @@ class AccessRequestService:
             )
 
         if payload.decision == AccessRequestDecisionEnum.APPROVE:
-            expires_at: datetime | None = datetime.now(timezone.utc) + timedelta(
+            expires_at: datetime = datetime.now(timezone.utc) + timedelta(
                 hours=self.settings.access_request_expire_hours
             )
             updated: AccessRequest = self.repo.update_status(
@@ -159,7 +157,7 @@ class AccessRequestService:
             updated = self.repo.update_status(
                 access_request,
                 status_value=AccessRequestStatusEnum.REJECTED,
-                expires_at=None,
+                expires_at=access_request.expires_at,
             )
 
         enriched = self.repo.get_enriched_by_id(updated.id)

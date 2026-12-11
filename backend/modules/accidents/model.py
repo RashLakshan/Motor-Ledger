@@ -17,11 +17,11 @@ class AccidentSeverityEnum(StrEnum):
 
 
 class Accident(Base):
-    __tablename__ = "accidents"
+    __tablename__ = "accident_records"
     __table_args__ = (
-        Index("ix_accidents_vehicle_id", "vehicle_id"),
-        Index("ix_accidents_created_by", "created_by"),
-        Index("ix_accidents_severity", "severity"),
+        Index("ix_accident_records_vehicle_id", "vehicle_id"),
+        Index("ix_accident_records_created_by", "created_by"),
+        Index("ix_accident_records_severity", "severity"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -31,7 +31,7 @@ class Accident(Base):
     )
     vehicle_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("vehicles.id", ondelete="CASCADE"),
+        ForeignKey("vehicles.id"),
         nullable=False,
     )
     incident_date: Mapped[datetime] = mapped_column(
@@ -60,7 +60,7 @@ class Accident(Base):
     )
     created_by: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id"),
         nullable=False,
     )
     created_at: Mapped[datetime | None] = mapped_column(

@@ -1,5 +1,3 @@
-
-
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -11,9 +9,10 @@ from backend.modules.accidents.model import Accident
 from backend.modules.accidents.repo import AccidentRepository
 from backend.modules.accidents.schema import (
     AccidentCreate,
-    AccidentUpdate,
     AccidentResponse,
+    AccidentUpdate,
 )
+from backend.modules.auth_users.model import User
 from backend.modules.vehicles.model import OwnershipHistory, Vehicle
 
 
@@ -47,22 +46,22 @@ class AccidentService:
             created_at=accident.created_at,
         )
 
-    def _get_current_owner(
+    def _get_current_owner_user(
         self,
         vehicle_id: UUID,
-    ) -> OwnershipHistory:
-        """Fetch the current ownership record for a vehicle."""
-        ownership_record: OwnershipHistory | None = (
-            self.access_repo.get_current_owner(vehicle_id)
+    ) -> User | None:
+        """Resolve the current owner's User row via active ownership_history.owner_nic."""
+        ownership_record: OwnershipHistory | None = self.access_repo.get_current_owner(
+            vehicle_id
         )
 
-        if ownership_record is None or ownership_record.owner_id is None:
+        if ownership_record is None or not ownership_record.owner_nic:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Vehicle has no active current owner",
             )
 
-        return ownership_record
+        return self.access_repo.get_user_by_nic(ownership_record.owner_nic)
 
     def _check_vehicle_access(
         self,
@@ -70,9 +69,9 @@ class AccidentService:
         current_user: CurrentUser,
     ) -> None:
         """Allow the current owner or a user with active approved access."""
-        ownership_record = self._get_current_owner(vehicle_id)
+        owner_user: User | None = self._get_current_owner_user(vehicle_id)
 
-        if ownership_record.owner_id == current_user.id:
+        if owner_user is not None and owner_user.id == current_user.id:
             return
 
         if not self.access_service.has_active_access(
@@ -93,9 +92,9 @@ class AccidentService:
         if accident.created_by == current_user.id:
             return
 
-        ownership_record = self._get_current_owner(accident.vehicle_id)
+        owner_user: User | None = self._get_current_owner_user(accident.vehicle_id)
 
-        if ownership_record.owner_id != current_user.id:
+        if owner_user is None or owner_user.id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the accident creator or current vehicle owner can perform this action",
@@ -107,9 +106,7 @@ class AccidentService:
         current_user: CurrentUser,
     ) -> AccidentResponse:
         """Report an accident involving a vehicle."""
-        vehicle: Vehicle | None = self.repo.get_vehicle_by_id(
-            payload.vehicle_id
-        )
+        vehicle: Vehicle | None = self.repo.get_vehicle_by_id(payload.vehicle_id)
 
         if vehicle is None:
             raise HTTPException(
@@ -138,10 +135,7 @@ class AccidentService:
         """List accidents reported by the current user."""
         rows = self.repo.list_by_creator(current_user.id)
 
-        return [
-            self._to_response(accident, vehicle)
-            for accident, vehicle, _ in rows
-        ]
+        return [self._to_response(accident, vehicle) for accident, vehicle, _ in rows]
 
     def list_vehicle_accidents(
         self,
@@ -161,10 +155,7 @@ class AccidentService:
 
         rows = self.repo.list_by_vehicle(vehicle.id)
 
-        return [
-            self._to_response(accident, vehicle)
-            for accident, _, _ in rows
-        ]
+        return [self._to_response(accident, vehicle) for accident, _, _ in rows]
 
     def update_accident(
         self,
@@ -184,9 +175,7 @@ class AccidentService:
             police_report_no=payload.police_report_no,
         )
 
-        vehicle: Vehicle | None = self.repo.get_vehicle_by_id(
-            updated.vehicle_id
-        )
+        vehicle: Vehicle | None = self.repo.get_vehicle_by_id(updated.vehicle_id)
 
         if vehicle is None:
             raise HTTPException(

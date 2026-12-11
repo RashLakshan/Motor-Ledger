@@ -1,5 +1,3 @@
-
-
 from datetime import datetime
 from uuid import UUID
 
@@ -7,13 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.selectable import Select
 
-from backend.modules.accidents.model import Accident
+from backend.modules.accidents.model import Accident, AccidentSeverityEnum
 from backend.modules.auth_users.model import User
 from backend.modules.vehicles.model import Vehicle
 
 
 class AccidentRepository:
-    """Data-access layer for public.accidents and related lookups."""
+    """Data-access layer for public.accident_records and related lookups."""
 
     def __init__(self, db: Session) -> None:
         self.db: Session = db
@@ -27,16 +25,12 @@ class AccidentRepository:
 
     def get_vehicle_by_id(self, vehicle_id: UUID) -> Vehicle | None:
         """Fetch a vehicle by ID."""
-        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.id == vehicle_id
-        )
+        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(Vehicle.id == vehicle_id)
         return self.db.scalar(stmt)
 
     def get_creator_by_id(self, creator_id: UUID) -> User | None:
         """Fetch a user by creator ID."""
-        stmt: Select[tuple[User]] = select(User).where(
-            User.id == creator_id
-        )
+        stmt: Select[tuple[User]] = select(User).where(User.id == creator_id)
         return self.db.scalar(stmt)
 
     def create_accident(
@@ -45,7 +39,7 @@ class AccidentRepository:
         vehicle_id: UUID,
         incident_date: datetime,
         location: str,
-        severity,
+        severity: AccidentSeverityEnum,
         description: str,
         police_report_no: str | None,
         created_by: UUID,
@@ -136,7 +130,7 @@ class AccidentRepository:
         *,
         incident_date: datetime,
         location: str,
-        severity,
+        severity: AccidentSeverityEnum,
         description: str,
         police_report_no: str | None,
     ) -> Accident:

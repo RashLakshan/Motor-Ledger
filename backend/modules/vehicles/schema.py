@@ -10,18 +10,18 @@ from backend.modules.vehicles.model import (
 
 
 class VehicleCreate(AppBaseModel):
-    """Request payload to register a new vehicle."""
+    """Request payload to register a new vehicle and initial owner NIC."""
 
     plate_number: str
     vin_chassis: str
     engine_no: str
-    owner_nic: str
     vehicle_type: VehicleTypeEnum
     make: str
     model: str
     year: int
     color: str
     fuel_type: FuelTypeEnum | None = None
+    owner_nic: str
 
 
 class VehicleUpdate(AppBaseModel):
@@ -54,3 +54,17 @@ class VehicleResponse(AppBaseModel):
     reg_status: RegistrationStatusEnum
     created_at: datetime
     updated_at: datetime
+
+
+class PublicVehicleLookupResponse(AppBaseModel):
+    """Public-safe vehicle summary returned by plate lookup for unauthenticated users."""
+
+    id: UUID
+    plate_number: str
+    vehicle_type: VehicleTypeEnum
+    make: str
+    model: str
+    year: int
+    color: str
+    fuel_type: FuelTypeEnum | None = None
+    reg_status: RegistrationStatusEnum

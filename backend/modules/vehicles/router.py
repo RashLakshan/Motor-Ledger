@@ -1,23 +1,37 @@
-
+from typing import Annotated
 from uuid import UUID
-from fastapi import APIRouter
+
+from fastapi import APIRouter, Query
 
 from backend.core.dependencies import (
     CurrentUserDep,
-    VehicleServiceDep,
     VehicleOwnerRoleDep,
+    VehicleServiceDep,
 )
-
 from backend.modules.vehicles.schema import (
+    PublicVehicleLookupResponse,
     VehicleCreate,
-    VehicleUpdate,
     VehicleResponse,
+    VehicleUpdate,
 )
 
 router = APIRouter(
     prefix="/vehicles",
     tags=["Vehicles"],
 )
+
+
+@router.get(
+    path="/lookup",
+    response_model=PublicVehicleLookupResponse,
+)
+def lookup_vehicle_by_plate(
+    plate_number: Annotated[str, Query(min_length=1, max_length=20)],
+    service: VehicleServiceDep,
+) -> PublicVehicleLookupResponse:
+    """Publicly look up basic vehicle details by plate number without authentication."""
+
+    return service.lookup_by_plate(plate_number)
 
 
 @router.post(

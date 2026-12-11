@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.selectable import Select
 
-from backend.modules.services.model import ServiceRecord
 from backend.modules.auth_users.model import User
+from backend.modules.services.model import ServiceRecord
 from backend.modules.vehicles.model import Vehicle
 
 
@@ -25,16 +25,12 @@ class ServiceRecordRepository:
 
     def get_vehicle_by_id(self, vehicle_id: UUID) -> Vehicle | None:
         """Fetch a vehicle by ID."""
-        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.id == vehicle_id
-        )
+        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(Vehicle.id == vehicle_id)
         return self.db.scalar(stmt)
 
     def get_creator_by_id(self, creator_id: UUID) -> User | None:
         """Fetch a user by creator ID."""
-        stmt: Select[tuple[User]] = select(User).where(
-            User.id == creator_id
-        )
+        stmt: Select[tuple[User]] = select(User).where(User.id == creator_id)
         return self.db.scalar(stmt)
 
     def create_service_record(
@@ -51,7 +47,7 @@ class ServiceRecordRepository:
             vehicle_id=vehicle_id,
             service_date=service_date,
             mileage=mileage,
-            description=description,
+            description=description.strip(),
             created_by=created_by,
         )
 
@@ -149,7 +145,7 @@ class ServiceRecordRepository:
         """Update service record details."""
         service_record.service_date = service_date
         service_record.mileage = mileage
-        service_record.description = description
+        service_record.description = description.strip()
 
         self.db.flush()
 

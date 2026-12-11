@@ -32,17 +32,17 @@ class AccessRequest(Base):
     )
     vehicle_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("vehicles.id", ondelete="CASCADE"),
+        ForeignKey("vehicles.id"),
         nullable=False,
     )
     requester_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id"),
         nullable=False,
     )
     owner_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id"),
         nullable=False,
     )
     status: Mapped[AccessRequestStatusEnum] = mapped_column(

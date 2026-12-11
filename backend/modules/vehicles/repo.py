@@ -20,10 +20,6 @@ class VehicleRepository:
     def __init__(self, db: Session) -> None:
         self.db: Session = db
 
-    # --------------------------------------------------
-    # Vehicle methods
-    # --------------------------------------------------
-
     def create(
         self,
         *,
@@ -41,9 +37,9 @@ class VehicleRepository:
         """Insert a new vehicle row and flush to obtain defaults."""
 
         vehicle = Vehicle(
-            plate_number=plate_number.strip(),
-            vin_chassis=vin_chassis.strip(),
-            engine_no=engine_no.strip(),
+            plate_number=plate_number.strip().upper(),
+            vin_chassis=vin_chassis.strip().upper(),
+            engine_no=engine_no.strip().upper(),
             vehicle_type=vehicle_type,
             make=make.strip(),
             model=model.strip(),
@@ -60,37 +56,31 @@ class VehicleRepository:
     def get_by_id(self, vehicle_id: UUID) -> Vehicle | None:
         """Fetch a vehicle by primary key."""
 
-        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.id == vehicle_id
-        )
-
+        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(Vehicle.id == vehicle_id)
         return self.db.scalar(stmt)
 
     def get_by_plate_number(self, plate_number: str) -> Vehicle | None:
         """Fetch a vehicle by its registration plate number."""
 
         stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.plate_number == plate_number.strip()
+            Vehicle.plate_number == plate_number.strip().upper()
         )
-
         return self.db.scalar(stmt)
 
     def get_by_vin_chassis(self, vin_chassis: str) -> Vehicle | None:
         """Fetch a vehicle by its VIN or chassis number."""
 
         stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.vin_chassis == vin_chassis.strip()
+            Vehicle.vin_chassis == vin_chassis.strip().upper()
         )
-
         return self.db.scalar(stmt)
 
     def get_by_engine_no(self, engine_no: str) -> Vehicle | None:
         """Fetch a vehicle by its engine number."""
 
         stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.engine_no == engine_no.strip()
+            Vehicle.engine_no == engine_no.strip().upper()
         )
-
         return self.db.scalar(stmt)
 
     def list_vehicles(
@@ -113,8 +103,8 @@ class VehicleRepository:
 
         return list(self.db.scalars(stmt).all())
 
-    def list_by_owner(self, owner_id: UUID) -> list[Vehicle]:
-        """List vehicles currently owned by a particular user."""
+    def list_by_owner_nic(self, owner_nic: str) -> list[Vehicle]:
+        """List vehicles currently owned by a user matching owner_nic."""
 
         stmt: Select[tuple[Vehicle]] = (
             select(Vehicle)
@@ -123,12 +113,11 @@ class VehicleRepository:
                 OwnershipHistory.vehicle_id == Vehicle.id,
             )
             .where(
-                OwnershipHistory.owner_id == owner_id,
+                OwnershipHistory.owner_nic == owner_nic.strip().upper(),
                 OwnershipHistory.end_date.is_(None),
             )
             .order_by(Vehicle.created_at.desc())
         )
-
         return list(self.db.scalars(stmt).all())
 
     def update(
@@ -149,13 +138,13 @@ class VehicleRepository:
         """Update mutable fields on an existing vehicle."""
 
         if plate_number is not None:
-            vehicle.plate_number = plate_number.strip()
+            vehicle.plate_number = plate_number.strip().upper()
 
         if vin_chassis is not None:
-            vehicle.vin_chassis = vin_chassis.strip()
+            vehicle.vin_chassis = vin_chassis.strip().upper()
 
         if engine_no is not None:
-            vehicle.engine_no = engine_no.strip()
+            vehicle.engine_no = engine_no.strip().upper()
 
         if vehicle_type is not None:
             vehicle.vehicle_type = vehicle_type
@@ -180,10 +169,6 @@ class VehicleRepository:
 
         self.db.flush()
         return vehicle
-
-    # --------------------------------------------------
-    # Ownership history methods
-    # --------------------------------------------------
 
     def create_ownership_history(
         self,
@@ -210,32 +195,19 @@ class VehicleRepository:
     ) -> OwnershipHistory | None:
         """Fetch the current ownership record of a vehicle."""
 
-        stmt: Select[tuple[OwnershipHistory]] = select(
-            OwnershipHistory
-        ).where(
+        stmt: Select[tuple[OwnershipHistory]] = select(OwnershipHistory).where(
             OwnershipHistory.vehicle_id == vehicle_id,
             OwnershipHistory.end_date.is_(None),
         )
-
         return self.db.scalar(stmt)
 
-    def list_by_owner_nic(self, owner_nic: str) -> list[Vehicle]:
-        """List vehicles currently owned by a user matching owner_nic."""
+    def get_current_owner_nic(self, vehicle_id: UUID) -> str | None:
+        """Fetch the current owner's NIC."""
 
-        stmt: Select[tuple[Vehicle]] = (
-            select(Vehicle)
-            .join(
-                OwnershipHistory,
-                OwnershipHistory.vehicle_id == Vehicle.id,
-            )
-            .where(
-                OwnershipHistory.owner_nic == owner_nic.strip().upper(),
-                OwnershipHistory.end_date.is_(None),
-            )
-            .order_by(Vehicle.created_at.desc())
-        )
-
-        return list(self.db.scalars(stmt).all())
+        ownership = self.get_current_ownership(vehicle_id)
+        if ownership is None:
+            return None
+        return ownership.owner_nic
 
     def list_ownership_history(
         self,
@@ -248,7 +220,6 @@ class VehicleRepository:
             .where(OwnershipHistory.vehicle_id == vehicle_id)
             .order_by(OwnershipHistory.start_date.asc())
         )
-
         return list(self.db.scalars(stmt).all())
 
     def end_current_ownership(
@@ -259,11 +230,9 @@ class VehicleRepository:
         """Close the current ownership record."""
 
         ownership = self.get_current_ownership(vehicle_id)
-
         if ownership is None:
             return None
 
         ownership.end_date = end_date
-
         self.db.flush()
         return ownership

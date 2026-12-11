@@ -1,4 +1,3 @@
-
 from datetime import date, datetime
 from uuid import UUID
 
@@ -6,9 +5,10 @@ from pydantic import field_validator
 
 from backend.core.base_schema import AppBaseModel
 from backend.modules.inspections.model import (
-    InspectionTypeEnum,
     InspectionResultEnum,
+    InspectionTypeEnum,
 )
+
 
 class InspectionRecordCreateRequest(AppBaseModel):
     """Request to create a vehicle inspection record."""
@@ -17,7 +17,7 @@ class InspectionRecordCreateRequest(AppBaseModel):
     inspection_type: InspectionTypeEnum
     inspection_date: date
     result: InspectionResultEnum
-    valid_until: date | None = None
+    valid_until: date
     notes: str | None = None
 
     @field_validator("notes", mode="before")
@@ -53,7 +53,7 @@ class InspectionRecordResponse(AppBaseModel):
     inspection_type: InspectionTypeEnum
     inspection_date: date
     result: InspectionResultEnum
-    valid_until: date | None = None
+    valid_until: date
     notes: str | None = None
     created_by: UUID
     created_at: datetime | None = None

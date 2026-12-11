@@ -2,7 +2,6 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-
 from backend.core.base_schema import AppBaseModel
 from backend.modules.access_requests.model import AccessRequestStatusEnum
 

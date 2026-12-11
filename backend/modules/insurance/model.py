@@ -16,11 +16,11 @@ class CoverageTypeEnum(StrEnum):
 
 
 class Insurance(Base):
-    __tablename__ = "insurances"
+    __tablename__ = "insurance_records"
     __table_args__ = (
-        Index("ix_insurances_vehicle_id", "vehicle_id"),
-        Index("ix_insurances_created_by", "created_by"),
-        Index("ix_insurances_valid_to", "valid_to"),
+        Index("ix_insurance_records_vehicle_id", "vehicle_id"),
+        Index("ix_insurance_records_created_by", "created_by"),
+        Index("ix_insurance_records_valid_to", "valid_to"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -31,7 +31,7 @@ class Insurance(Base):
 
     vehicle_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("vehicles.id", ondelete="CASCADE"),
+        ForeignKey("vehicles.id"),
         nullable=False,
     )
 
@@ -67,7 +67,7 @@ class Insurance(Base):
 
     created_by: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
+        ForeignKey("users.id"),
         nullable=False,
     )
 

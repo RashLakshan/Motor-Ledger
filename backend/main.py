@@ -16,8 +16,7 @@ def create_app() -> FastAPI:
     settings: Settings = get_settings()
 
     app = FastAPI(
-        title="Smart Vehicle & Road Safety System (SVRSS)",
-        version="0.1.0",
+        title="Moter Ledger",
     )
 
     app.add_middleware(

@@ -100,6 +100,7 @@ class Vehicle(Base):
         onupdate=func.now(),
     )
 
+
 class OwnershipHistory(Base):
     __tablename__ = "ownership_history"
     __table_args__ = (
@@ -128,7 +129,7 @@ class OwnershipHistory(Base):
         nullable=False,
     )
     owner_nic: Mapped[str] = mapped_column(
-        String,
+        String(20),
         nullable=False,
     )
     start_date: Mapped[date] = mapped_column(

@@ -44,6 +44,12 @@ class AccessRequestRepository:
         stmt: Select[tuple[User]] = select(User).where(User.id == owner_id)
         return self.db.scalar(stmt)
 
+    def get_user_by_nic(self, nic: str) -> User | None:
+        """Fetch a user by normalized NIC."""
+        normalized_nic: str = nic.strip().upper()
+        stmt: Select[tuple[User]] = select(User).where(User.nic == normalized_nic)
+        return self.db.scalar(stmt)
+
     def get_current_owner(self, vehicle_id: UUID) -> OwnershipHistory | None:
         """Fetch the active ownership row (end_date is NULL) for a vehicle."""
         stmt: Select[tuple[OwnershipHistory]] = (
@@ -69,7 +75,6 @@ class AccessRequestRepository:
             update(AccessRequest)
             .where(
                 AccessRequest.status == AccessRequestStatusEnum.APPROVED,
-                AccessRequest.expires_at.is_not(None),
                 AccessRequest.expires_at <= now_utc,
             )
             .values(status=AccessRequestStatusEnum.EXPIRED)
@@ -98,7 +103,6 @@ class AccessRequestRepository:
             (AccessRequest.status == AccessRequestStatusEnum.PENDING)
             | (
                 (AccessRequest.status == AccessRequestStatusEnum.APPROVED)
-                & (AccessRequest.expires_at.is_not(None))
                 & (AccessRequest.expires_at > now_utc)
             ),
         )
@@ -110,14 +114,15 @@ class AccessRequestRepository:
         vehicle_id: UUID,
         requester_id: UUID,
         owner_id: UUID,
+        expires_at: datetime,
     ) -> AccessRequest:
-        """Insert a new pending access request (expires_at stays None until approved)."""
+        """Insert a new pending access request."""
         req = AccessRequest(
             vehicle_id=vehicle_id,
             requester_id=requester_id,
             owner_id=owner_id,
             status=AccessRequestStatusEnum.PENDING,
-            expires_at=None,
+            expires_at=expires_at,
         )
         self.db.add(req)
         self.db.flush()
@@ -197,9 +202,9 @@ class AccessRequestRepository:
         access_request: AccessRequest,
         *,
         status_value: AccessRequestStatusEnum,
-        expires_at: datetime | None,
+        expires_at: datetime,
     ) -> AccessRequest:
-        """Update status and optional expiration timestamp on a request."""
+        """Update status and expiration timestamp on a request."""
         access_request.status = status_value
         access_request.expires_at = expires_at
         self.db.flush()
@@ -221,7 +226,6 @@ class AccessRequestRepository:
             AccessRequest.vehicle_id == vehicle_id,
             AccessRequest.requester_id == requester_id,
             AccessRequest.status == AccessRequestStatusEnum.APPROVED,
-            AccessRequest.expires_at.is_not(None),
             AccessRequest.expires_at > now_utc,
         )
         return self.db.execute(stmt).first() is not None

@@ -10,14 +10,12 @@ from backend.infra.postgres import Base
 
 
 class InspectionTypeEnum(StrEnum):
-    # Replace these examples with your actual database enum values.
     REGULAR = "regular"
     ANNUAL = "annual"
     EMISSION = "emission"
 
 
 class InspectionResultEnum(StrEnum):
-    # Replace these examples with your actual database enum values.
     PASSED = "passed"
     FAILED = "failed"
     CONDITIONAL = "conditional"
@@ -62,9 +60,9 @@ class InspectionRecord(Base):
         nullable=False,
     )
     valid_until: Mapped[date] = mapped_column(
-            Date,
-            nullable=False,
-        )
+        Date,
+        nullable=False,
+    )
     notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,6 +10,11 @@ from backend.infra.postgres import Base
 
 class ServiceRecord(Base):
     __tablename__ = "service_records"
+    __table_args__ = (
+        Index("ix_service_records_vehicle_id", "vehicle_id"),
+        Index("ix_service_records_created_by", "created_by"),
+        Index("ix_service_records_service_date", "service_date"),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),

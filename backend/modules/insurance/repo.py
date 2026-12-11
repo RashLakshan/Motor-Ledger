@@ -1,4 +1,3 @@
-
 from datetime import date
 from uuid import UUID
 
@@ -6,13 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.selectable import Select
 
-from backend.modules.insurance.model import Insurance, CoverageTypeEnum
 from backend.modules.auth_users.model import User
+from backend.modules.insurance.model import CoverageTypeEnum, Insurance
 from backend.modules.vehicles.model import Vehicle
 
 
 class InsuranceRepository:
-    """Data-access layer for public.insurances and related lookups."""
+    """Data-access layer for public.insurance_records and related lookups."""
 
     def __init__(self, db: Session) -> None:
         self.db: Session = db
@@ -31,7 +30,7 @@ class InsuranceRepository:
     ) -> Insurance | None:
         """Fetch an insurance record by policy number."""
         stmt: Select[tuple[Insurance]] = select(Insurance).where(
-            Insurance.policy_no == policy_no
+            Insurance.policy_no == policy_no.strip()
         )
 
         if exclude_id is not None:
@@ -41,16 +40,12 @@ class InsuranceRepository:
 
     def get_vehicle_by_id(self, vehicle_id: UUID) -> Vehicle | None:
         """Fetch a vehicle by ID."""
-        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(
-            Vehicle.id == vehicle_id
-        )
+        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(Vehicle.id == vehicle_id)
         return self.db.scalar(stmt)
 
     def get_creator_by_id(self, creator_id: UUID) -> User | None:
         """Fetch a user by creator ID."""
-        stmt: Select[tuple[User]] = select(User).where(
-            User.id == creator_id
-        )
+        stmt: Select[tuple[User]] = select(User).where(User.id == creator_id)
         return self.db.scalar(stmt)
 
     def create_insurance(
@@ -67,7 +62,7 @@ class InsuranceRepository:
         """Insert a new insurance record."""
         insurance = Insurance(
             vehicle_id=vehicle_id,
-            policy_no=policy_no,
+            policy_no=policy_no.strip(),
             coverage_type=coverage_type,
             valid_from=valid_from,
             valid_to=valid_to,
@@ -155,7 +150,7 @@ class InsuranceRepository:
         claim_notes: str | None,
     ) -> Insurance:
         """Update insurance details."""
-        insurance.policy_no = policy_no
+        insurance.policy_no = policy_no.strip()
         insurance.coverage_type = coverage_type
         insurance.valid_from = valid_from
         insurance.valid_to = valid_to

@@ -148,7 +148,7 @@ svrss/
    
    ```
 
-3. Copy `.env.example` to `.env` and fill in your Supabase & CORS values:
+3. Copy `.env` to `.env` and fill in your Supabase & CORS values:
 
    * `SUPABASE_URL`
 
