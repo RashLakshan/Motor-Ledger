@@ -180,6 +180,7 @@ class CurrentUser(BaseModel):
     id: UUID
     email: str
     role: str
+    nic: str
     organization_id: UUID | None
     is_active: bool
 
