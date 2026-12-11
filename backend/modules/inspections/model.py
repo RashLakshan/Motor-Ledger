@@ -61,10 +61,10 @@ class InspectionRecord(Base):
         ),
         nullable=False,
     )
-    valid_until: Mapped[date | None] = mapped_column(
-        Date,
-        nullable=True,
-    )
+    valid_until: Mapped[date] = mapped_column(
+            Date,
+            nullable=False,
+        )
     notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

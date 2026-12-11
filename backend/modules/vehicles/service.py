@@ -1,4 +1,3 @@
-
 from datetime import date
 from uuid import UUID
 
@@ -9,8 +8,8 @@ from backend.modules.vehicles.model import Vehicle
 from backend.modules.vehicles.repo import VehicleRepository
 from backend.modules.vehicles.schema import (
     VehicleCreate,
-    VehicleUpdate,
     VehicleResponse,
+    VehicleUpdate,
 )
 
 
@@ -150,7 +149,6 @@ class VehicleService:
                 detail="Only the current vehicle owner can update this vehicle",
             )
 
-        # Check duplicate plate number.
         if payload.plate_number is not None:
             existing: Vehicle | None = self.repo.get_by_plate_number(
                 payload.plate_number.strip()
@@ -162,7 +160,6 @@ class VehicleService:
                     detail="A vehicle with this plate number already exists",
                 )
 
-        # Check duplicate VIN / chassis number.
         if payload.vin_chassis is not None:
             existing = self.repo.get_by_vin_chassis(
                 payload.vin_chassis.strip()
@@ -174,7 +171,6 @@ class VehicleService:
                     detail="A vehicle with this VIN/chassis number already exists",
                 )
 
-        # Check duplicate engine number.
         if payload.engine_no is not None:
             existing = self.repo.get_by_engine_no(
                 payload.engine_no.strip()
@@ -186,7 +182,6 @@ class VehicleService:
                     detail="A vehicle with this engine number already exists",
                 )
 
-        # Update vehicle details.
         vehicle = self.repo.update(
             vehicle,
             **payload.model_dump(exclude_unset=True),

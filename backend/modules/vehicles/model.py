@@ -108,13 +108,13 @@ class OwnershipHistory(Base):
             name="ck_ownership_history_date_range",
         ),
         Index("ix_ownership_history_vehicle_id", "vehicle_id"),
-        Index("ix_ownership_history_owner_id", "owner_id"),
+        Index("ix_ownership_history_owner_nic", "owner_nic"),
         Index(
             "uq_ownership_history_active_owner",
             "vehicle_id",
             unique=True,
             postgresql_where="end_date IS NULL",
-            )
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -124,13 +124,21 @@ class OwnershipHistory(Base):
     )
     vehicle_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("vehicles.id", ondelete="CASCADE"),
+        ForeignKey("vehicles.id"),
         nullable=False,
     )
-    owner_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    start_date: Mapped[date] = mapped_column(Date, nullable=False)
-    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-
+    owner_nic: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+    )
+    start_date: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+    end_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -1,4 +1,3 @@
-
 from datetime import date
 from uuid import UUID
 
@@ -7,11 +6,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Select
 
 from backend.modules.vehicles.model import (
-    Vehicle,
-    OwnershipHistory,
-    VehicleTypeEnum,
     FuelTypeEnum,
+    OwnershipHistory,
     RegistrationStatusEnum,
+    Vehicle,
+    VehicleTypeEnum,
 )
 
 
@@ -190,14 +189,14 @@ class VehicleRepository:
         self,
         *,
         vehicle_id: UUID,
-        owner_id: UUID,
+        owner_nic: str,
         start_date: date,
     ) -> OwnershipHistory:
-        """Create an ownership history record for a vehicle."""
+        """Create an ownership history record for a vehicle using owner NIC."""
 
         ownership = OwnershipHistory(
             vehicle_id=vehicle_id,
-            owner_id=owner_id,
+            owner_nic=owner_nic.strip().upper(),
             start_date=start_date,
         )
 
@@ -220,15 +219,23 @@ class VehicleRepository:
 
         return self.db.scalar(stmt)
 
-    def get_current_owner_id(self, vehicle_id: UUID) -> UUID | None:
-        """Fetch the current owner's user ID."""
+    def list_by_owner_nic(self, owner_nic: str) -> list[Vehicle]:
+        """List vehicles currently owned by a user matching owner_nic."""
 
-        ownership = self.get_current_ownership(vehicle_id)
+        stmt: Select[tuple[Vehicle]] = (
+            select(Vehicle)
+            .join(
+                OwnershipHistory,
+                OwnershipHistory.vehicle_id == Vehicle.id,
+            )
+            .where(
+                OwnershipHistory.owner_nic == owner_nic.strip().upper(),
+                OwnershipHistory.end_date.is_(None),
+            )
+            .order_by(Vehicle.created_at.desc())
+        )
 
-        if ownership is None:
-            return None
-
-        return ownership.owner_id
+        return list(self.db.scalars(stmt).all())
 
     def list_ownership_history(
         self,

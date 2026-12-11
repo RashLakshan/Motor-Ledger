@@ -55,9 +55,9 @@ class AccessRequest(Base):
         default=AccessRequestStatusEnum.PENDING,
         server_default=AccessRequestStatusEnum.PENDING.value,
     )
-    expires_at: Mapped[datetime | None] = mapped_column(
+    expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
+        nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

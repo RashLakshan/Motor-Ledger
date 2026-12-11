@@ -1,13 +1,13 @@
-
-from datetime import date, datetime
+from datetime import datetime
 from uuid import UUID
 
 from backend.core.base_schema import AppBaseModel
 from backend.modules.vehicles.model import (
-    VehicleTypeEnum,
     FuelTypeEnum,
     RegistrationStatusEnum,
+    VehicleTypeEnum,
 )
+
 
 class VehicleCreate(AppBaseModel):
     """Request payload to register a new vehicle."""
@@ -15,6 +15,7 @@ class VehicleCreate(AppBaseModel):
     plate_number: str
     vin_chassis: str
     engine_no: str
+    owner_nic: str
     vehicle_type: VehicleTypeEnum
     make: str
     model: str
