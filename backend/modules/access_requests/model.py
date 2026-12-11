@@ -1,17 +1,13 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, Enum, ForeignKey, Index, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
 
-if TYPE_CHECKING:
-    from backend.modules.auth_users.model import User
-    from backend.modules.vehicles.model import Vehicle
 
 class AccessRequestStatusEnum(StrEnum):
     PENDING = "pending"
@@ -59,7 +55,7 @@ class AccessRequest(Base):
         default=AccessRequestStatusEnum.PENDING,
         server_default=AccessRequestStatusEnum.PENDING.value,
     )
-    expires_at: Mapped[datetime] = mapped_column(
+    expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
@@ -67,14 +63,4 @@ class AccessRequest(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-    )
-
-    vehicle: Mapped["Vehicle"] = relationship(back_populates="access_requests")
-    requester: Mapped["User"] = relationship(
-        foreign_keys=[requester_id],
-        back_populates="outgoing_access_requests",
-    )
-    owner: Mapped["User"] = relationship(
-        foreign_keys=[owner_id],
-        back_populates="incoming_access_requests",
     )

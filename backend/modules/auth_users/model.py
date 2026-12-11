@@ -1,20 +1,12 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
-
-if TYPE_CHECKING:
-    from backend.modules.access_requests.model import AccessRequest
-    from backend.modules.organizations.model import Organization
-    from backend.modules.insurance.model import Insurance
-    from backend.modules.vehicles.model import Accident
-    from backend.modules.inspections.model import InspectionRecord
 
 
 class UserRoleEnum(StrEnum):
@@ -70,30 +62,4 @@ class User(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-    )
-
-    organization: Mapped["Organization | None"] = relationship(
-        back_populates="users",
-    )
-    outgoing_access_requests: Mapped[list["AccessRequest"]] = relationship(
-        foreign_keys="AccessRequest.requester_id",
-        back_populates="requester",
-    )
-    incoming_access_requests: Mapped[list["AccessRequest"]] = relationship(
-        foreign_keys="AccessRequest.owner_id",
-        back_populates="owner",
-    )
-
-    created_insurances: Mapped[list["Insurance"]] = relationship(
-    foreign_keys="Insurance.created_by",
-    back_populates="creator",
-    )
-
-    created_accidents: Mapped[list["Accident"]] = relationship(
-    back_populates="creator"
-    )
-
-    created_inspection_records: Mapped[list["InspectionRecord"]] = relationship(
-    back_populates="creator",
-    foreign_keys="InspectionRecord.created_by",
     )

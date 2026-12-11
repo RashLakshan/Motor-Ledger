@@ -1,16 +1,12 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import Boolean, DateTime, Enum, Index, String, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
-
-if TYPE_CHECKING:
-    from backend.modules.auth_users.model import User
 
 
 class OrgTypeEnum(StrEnum):
@@ -57,8 +53,4 @@ class Organization(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-    )
-
-    users: Mapped[list["User"]] = relationship(
-        back_populates="organization",
     )

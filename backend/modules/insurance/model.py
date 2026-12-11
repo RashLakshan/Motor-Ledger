@@ -1,18 +1,12 @@
-
 from datetime import date, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
-
-if TYPE_CHECKING:
-    from backend.modules.auth_users.model import User
-    from backend.modules.vehicles.model import Vehicle
 
 
 class CoverageTypeEnum(StrEnum):
@@ -77,17 +71,8 @@ class Insurance(Base):
         nullable=False,
     )
 
-    created_at: Mapped[datetime] = mapped_column(
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         server_default=func.now(),
-    )
-
-    vehicle: Mapped["Vehicle"] = relationship(
-        back_populates="insurances",
-    )
-
-    creator: Mapped["User"] = relationship(
-        foreign_keys=[created_by],
-        back_populates="created_insurances",
     )

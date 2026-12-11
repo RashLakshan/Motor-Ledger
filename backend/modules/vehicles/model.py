@@ -1,6 +1,5 @@
 from datetime import date, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -15,16 +14,10 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
 
-if TYPE_CHECKING:
-    from backend.modules.access_requests.model import AccessRequest
-    from backend.modules.auth_users.model import User
-    from backend.modules.accidents.model import Accident
-    from backend.modules.insurance.model import Insurance
-    from backend.modules.inspections.model import InspectionRecord
 
 class VehicleTypeEnum(StrEnum):
     MOTORCYCLE = "motorcycle"
@@ -107,17 +100,6 @@ class Vehicle(Base):
         onupdate=func.now(),
     )
 
-    ownership_history: Mapped[list["OwnershipHistory"]] = relationship(
-        back_populates="vehicle",
-        cascade="all, delete-orphan",
-    )
-    access_requests: Mapped[list["AccessRequest"]] = relationship(
-        back_populates="vehicle",
-        cascade="all, delete-orphan",
-    )
-
-    accidents: Mapped[list["Accident"]] = relationship(back_populates="vehicle")
-
 class OwnershipHistory(Base):
     __tablename__ = "ownership_history"
     __table_args__ = (
@@ -126,7 +108,7 @@ class OwnershipHistory(Base):
             name="ck_ownership_history_date_range",
         ),
         Index("ix_ownership_history_vehicle_id", "vehicle_id"),
-        Index("ix_ownership_history_owner_nic", "owner_nic"),
+        Index("ix_ownership_history_owner_id", "owner_id"),
         Index(
             "uq_ownership_history_active_owner",
             "vehicle_id",
@@ -145,7 +127,7 @@ class OwnershipHistory(Base):
         ForeignKey("vehicles.id", ondelete="CASCADE"),
         nullable=False,
     )
-    owner_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    owner_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
@@ -153,12 +135,4 @@ class OwnershipHistory(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-    )
-
-    vehicle: Mapped["Vehicle"] = relationship(back_populates="ownership_history")
-
-    insurances: Mapped[list["Insurance"]] = relationship(back_populates="vehicle",)
-
-    inspection_records: Mapped[list["InspectionRecord"]] = relationship(
-    back_populates="vehicle",
     )

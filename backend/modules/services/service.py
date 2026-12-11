@@ -1,6 +1,10 @@
-
-from __future__ import annotations
-
+from backend.modules.services.model import ServiceRecord
+from backend.modules.services.repo import ServiceRecordRepository
+from backend.modules.services.schema import (
+    ServiceRecordCreate,
+    ServiceRecordResponse,
+    ServiceRecordUpdate,
+)
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -10,14 +14,6 @@ if TYPE_CHECKING:
     from backend.core.dependencies import CurrentUser
 
 from backend.core.dependencies import CurrentUser
-from backend.modules.auth_users.model import User
-from backend.modules.service_records.model import ServiceRecord
-from backend.modules.service_records.repo import ServiceRecordRepository
-from backend.modules.service_records.schema import (
-    ServiceRecordCreate,
-    ServiceRecordResponse,
-    ServiceRecordUpdate,
-)
 
 
 class ServiceRecordService:

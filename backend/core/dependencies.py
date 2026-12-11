@@ -1,6 +1,6 @@
 from collections.abc import Callable, Generator
 from functools import lru_cache
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
@@ -15,25 +15,26 @@ from backend.infra.postgres import SessionLocal
 from backend.infra.supabase import supabase_client
 from backend.modules.access_requests.model import AccessRequest
 from backend.modules.access_requests.repo import AccessRequestRepository
-from backend.modules.access_requests.service import AccessRequestService
-from backend.modules.auth_users.model import User, UserRoleEnum
-from backend.modules.auth_users.repo import UserRepository
-from backend.modules.auth_users.service import AuthUserService
-from backend.modules.organizations.repo import OrganizationRepository
-from backend.modules.organizations.service import OrganizationService
-from backend.modules.vehicles.repo import VehicleRepository
-from backend.modules.vehicles.service import VehicleService
 from backend.modules.accidents.model import Accident
 from backend.modules.accidents.repo import AccidentRepository
-from backend.modules.accidents.service import AccidentService
+from backend.modules.auth_users.model import User, UserRoleEnum
+from backend.modules.auth_users.repo import UserRepository
+from backend.modules.inspections.repo import InspectionRecordRepository
 from backend.modules.insurance.model import Insurance
 from backend.modules.insurance.repo import InsuranceRepository
-from backend.modules.insurance.service import InsuranceService
+from backend.modules.organizations.repo import OrganizationRepository
 from backend.modules.services.repo import ServiceRecordRepository
-from backend.modules.services.service import ServiceRecordService
-from backend.modules.inspections.model import InspectionRecord
-from backend.modules.inspections.repo import InspectionRecordRepository
-from backend.modules.inspections.service import InspectionRecordService
+from backend.modules.vehicles.repo import VehicleRepository
+
+if TYPE_CHECKING:
+    from backend.modules.access_requests.service import AccessRequestService
+    from backend.modules.accidents.service import AccidentService
+    from backend.modules.auth_users.service import AuthUserService
+    from backend.modules.inspections.service import InspectionRecordService
+    from backend.modules.insurance.service import InsuranceService
+    from backend.modules.organizations.service import OrganizationService
+    from backend.modules.services.service import ServiceRecordService
+    from backend.modules.vehicles.service import VehicleService
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -87,24 +88,28 @@ def get_org_repo(db: SessionDep) -> OrganizationRepository:
 OrgRepoDep = Annotated[OrganizationRepository, Depends(get_org_repo)]
 
 
-def get_org_service(org_repo: OrgRepoDep) -> OrganizationService:
+def get_org_service(org_repo: OrgRepoDep) -> "OrganizationService":
     """Provide a request-scoped OrganizationService instance."""
+    from backend.modules.organizations.service import OrganizationService
+
     return OrganizationService(org_repo)
 
 
-OrgServiceDep = Annotated[OrganizationService, Depends(get_org_service)]
+OrgServiceDep = Annotated["OrganizationService", Depends(get_org_service)]
 
 
 def get_auth_user_service(
     user_repo: UserRepoDep,
     org_repo: OrgRepoDep,
     supabase: SupabaseDep,
-) -> AuthUserService:
+) -> "AuthUserService":
     """Provide a request-scoped AuthUserService instance."""
+    from backend.modules.auth_users.service import AuthUserService
+
     return AuthUserService(user_repo, org_repo, supabase)
 
 
-AuthUserServiceDep = Annotated[AuthUserService, Depends(get_auth_user_service)]
+AuthUserServiceDep = Annotated["AuthUserService", Depends(get_auth_user_service)]
 
 
 def get_vehicle_repo(db: SessionDep) -> VehicleRepository:
@@ -113,14 +118,6 @@ def get_vehicle_repo(db: SessionDep) -> VehicleRepository:
 
 
 VehicleRepoDep = Annotated[VehicleRepository, Depends(get_vehicle_repo)]
-
-
-def get_vehicle_service(vehicle_repo: VehicleRepoDep) -> VehicleService:
-    """Provide a request-scoped VehicleService instance."""
-    return VehicleService(vehicle_repo)
-
-
-VehicleServiceDep = Annotated[VehicleService, Depends(get_vehicle_service)]
 
 
 def get_access_request_repo(db: SessionDep) -> AccessRequestRepository:
@@ -137,15 +134,30 @@ AccessRequestRepoDep = Annotated[
 def get_access_request_service(
     access_request_repo: AccessRequestRepoDep,
     settings: SettingsDep,
-) -> AccessRequestService:
+) -> "AccessRequestService":
     """Provide a request-scoped AccessRequestService instance."""
+    from backend.modules.access_requests.service import AccessRequestService
+
     return AccessRequestService(access_request_repo, settings)
 
 
 AccessRequestServiceDep = Annotated[
-    AccessRequestService,
+    "AccessRequestService",
     Depends(get_access_request_service),
 ]
+
+
+def get_vehicle_service(
+    vehicle_repo: VehicleRepoDep,
+    access_request_service: AccessRequestServiceDep,
+) -> "VehicleService":
+    """Provide a request-scoped VehicleService instance."""
+    from backend.modules.vehicles.service import VehicleService
+
+    return VehicleService(vehicle_repo, access_request_service)
+
+
+VehicleServiceDep = Annotated["VehicleService", Depends(get_vehicle_service)]
 
 bearer_scheme = HTTPBearer(auto_error=False)
 TokenDep = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)]
@@ -226,12 +238,12 @@ def require_roles(*allowed_roles: str) -> Callable[[CurrentUserDep], CurrentUser
 
 
 DmtAdminDep = Annotated[
-    object,
+    CurrentUser,
     Depends(require_roles(UserRoleEnum.DMT_ADMIN)),
 ]
 
 RequesterRoleDep = Annotated[
-    object,
+    CurrentUser,
     Depends(
         require_roles(
             UserRoleEnum.PUBLIC_USER,
@@ -241,7 +253,7 @@ RequesterRoleDep = Annotated[
 ]
 
 VehicleOwnerRoleDep = Annotated[
-    object,
+    CurrentUser,
     Depends(require_roles(UserRoleEnum.VEHICLE_OWNER)),
 ]
 
@@ -315,8 +327,10 @@ def get_accident_service(
     accident_repo: AccidentRepoDep,
     access_request_repo: AccessRequestRepoDep,
     access_request_service: AccessRequestServiceDep,
-) -> AccidentService:
+) -> "AccidentService":
     """Provide a request-scoped AccidentService instance."""
+    from backend.modules.accidents.service import AccidentService
+
     return AccidentService(
         accident_repo,
         access_request_repo,
@@ -325,7 +339,7 @@ def get_accident_service(
 
 
 AccidentServiceDep = Annotated[
-    AccidentService,
+    "AccidentService",
     Depends(get_accident_service),
 ]
 
@@ -333,8 +347,10 @@ def get_insurance_service(
     insurance_repo: InsuranceRepoDep,
     access_request_repo: AccessRequestRepoDep,
     access_request_service: AccessRequestServiceDep,
-) -> InsuranceService:
+) -> "InsuranceService":
     """Provide a request-scoped InsuranceService instance."""
+    from backend.modules.insurance.service import InsuranceService
+
     return InsuranceService(
         insurance_repo,
         access_request_repo,
@@ -343,7 +359,7 @@ def get_insurance_service(
 
 
 InsuranceServiceDep = Annotated[
-    InsuranceService,
+    "InsuranceService",
     Depends(get_insurance_service),
 ]
 
@@ -388,28 +404,74 @@ OwnedInsuranceDep = Annotated[
 
 def get_service_record_service(
     service_record_repo: ServiceRecordRepoDep,
-) -> ServiceRecordService:
+    access_request_repo: AccessRequestRepoDep,
+    access_request_service: AccessRequestServiceDep,
+) -> "ServiceRecordService":
     """Provide a request-scoped ServiceRecordService instance."""
-    return ServiceRecordService(service_record_repo)
+    from backend.modules.services.service import ServiceRecordService
+
+    return ServiceRecordService(
+        service_record_repo,
+        access_request_repo,
+        access_request_service,
+    )
 
 
 ServiceRecordServiceDep = Annotated[
-    ServiceRecordService,
+    "ServiceRecordService",
     Depends(get_service_record_service),
 ]
 
 def get_inspection_service(
     inspection_repo: InspectionRepoDep,
     vehicle_repo: VehicleRepoDep,
-) -> InspectionRecordService:
+    access_request_repo: AccessRequestRepoDep,
+    access_request_service: AccessRequestServiceDep,
+) -> "InspectionRecordService":
     """Provide a request-scoped InspectionRecordService instance."""
+    from backend.modules.inspections.service import InspectionRecordService
+
     return InspectionRecordService(
         inspection_repo,
         vehicle_repo,
+        access_request_repo,
+        access_request_service,
     )
 
 
 InspectionServiceDep = Annotated[
-    InspectionRecordService,
+    "InspectionRecordService",
     Depends(get_inspection_service),
+]
+
+def get_owned_accident(
+    accident_id: UUID,
+    current_user: CurrentUserDep,
+    repo: AccidentRepoDep,
+    access_request_repo: AccessRequestRepoDep,
+) -> Accident:
+    """Fetch an accident record and enforce creator or current vehicle owner access."""
+    accident: Accident | None = repo.get_by_id(accident_id)
+    if accident is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Accident record not found",
+        )
+
+    if accident.created_by == current_user.id:
+        return accident
+
+    current_owner = access_request_repo.get_current_owner(accident.vehicle_id)
+    if current_owner is None or current_owner.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the accident creator or current vehicle owner can access this record",
+        )
+
+    return accident
+
+
+OwnedAccidentDep = Annotated[
+    Accident,
+    Depends(get_owned_accident),
 ]

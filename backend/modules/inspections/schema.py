@@ -2,14 +2,13 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import field_validator
 
 from backend.core.base_schema import AppBaseModel
-from backend.modules.inspection_records.model import (
+from backend.modules.inspections.model import (
     InspectionTypeEnum,
     InspectionResultEnum,
 )
-
 
 class InspectionRecordCreateRequest(AppBaseModel):
     """Request to create a vehicle inspection record."""

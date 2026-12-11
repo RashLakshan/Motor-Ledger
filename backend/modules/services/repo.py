@@ -1,5 +1,3 @@
-
-
 from datetime import date
 from uuid import UUID
 
@@ -7,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.selectable import Select
 
-from backend.modules.service_records.model import ServiceRecord
+from backend.modules.services.model import ServiceRecord
 from backend.modules.auth_users.model import User
 from backend.modules.vehicles.model import Vehicle
 

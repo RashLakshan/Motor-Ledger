@@ -1,19 +1,12 @@
-
-
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
-
-if TYPE_CHECKING:
-    from backend.modules.auth_users.model import User
-    from backend.modules.vehicles.model import Vehicle
 
 
 class AccidentSeverityEnum(StrEnum):
@@ -61,7 +54,7 @@ class Accident(Base):
         Text,
         nullable=False,
     )
-    police_report_no: Mapped[str] = mapped_column(
+    police_report_no: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
     )
@@ -70,14 +63,8 @@ class Accident(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
-    created_at: Mapped[datetime] = mapped_column(
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         server_default=func.now(),
-    )
-
-    vehicle: Mapped["Vehicle"] = relationship(back_populates="accidents")
-    creator: Mapped["User"] = relationship(
-        foreign_keys=[created_by],
-        back_populates="created_accidents",
     )

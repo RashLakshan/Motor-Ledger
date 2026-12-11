@@ -19,7 +19,7 @@ router = APIRouter(
 
 
 @router.get(
-    "",
+    path="",
     response_model=list[OrganizationResponse],
     status_code=status.HTTP_200_OK,
 )
@@ -33,7 +33,7 @@ def list_organizations(
 
 
 @router.post(
-    "",
+    path="",
     response_model=OrganizationResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -46,7 +46,7 @@ def create_organization(
 
 
 @router.patch(
-    "/{org_id}",
+    path="/{org_id}",
     response_model=OrganizationResponse,
     status_code=status.HTTP_200_OK,
 )

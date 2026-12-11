@@ -18,10 +18,12 @@ from backend.modules.auth_users.schema import (
     UserStatusUpdateRequest,
 )
 
-router = APIRouter(tags=["Users & Auth"])
+router = APIRouter(tags=["Users"])
 
 
-@router.get("/users/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    path="/users/me", response_model=UserResponse, status_code=status.HTTP_200_OK
+)
 def get_my_profile(
     current_user: CurrentUserDep,
     service: AuthUserServiceDep,
@@ -30,7 +32,9 @@ def get_my_profile(
     return service.get_my_profile(current_user)
 
 
-@router.patch("/users/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
+@router.patch(
+    path="/users/me", response_model=UserResponse, status_code=status.HTTP_200_OK
+)
 def update_my_profile(
     payload: UserProfileUpdateRequest,
     current_user: CurrentUserDep,
@@ -41,7 +45,7 @@ def update_my_profile(
 
 
 @router.post(
-    "/complete-profile",
+    path="/complete-profile",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -55,7 +59,7 @@ def complete_profile(
 
 
 @router.post(
-    "/organizations/{org_id}/users/invite",
+    path="/organizations/{org_id}/users/invite",
     response_model=UserResponse | dict[str, str | bool],
     dependencies=[DmtAdminDep],
 )
@@ -69,7 +73,7 @@ def invite_org_user(
 
 
 @router.get(
-    "/dmt/users",
+    path="/dmt/users",
     response_model=list[UserResponse],
     dependencies=[DmtAdminDep],
 )
@@ -79,7 +83,7 @@ def list_users(
     organization_id: Annotated[UUID | None, Query()] = None,
     is_active: Annotated[bool | None, Query()] = None,
 ) -> list[UserResponse]:
-    """List user accounts with optional filters (DMT Admin only)."""
+    """List user accounts with optional filters."""
     return service.list_users(
         role=role,
         organization_id=organization_id,
@@ -88,7 +92,7 @@ def list_users(
 
 
 @router.patch(
-    "/dmt/users/{user_id}/status",
+    path="/dmt/users/{user_id}/status",
     response_model=UserResponse,
 )
 def update_user_status(

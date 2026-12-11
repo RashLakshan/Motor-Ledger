@@ -4,8 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Select
-
-from backend.modules.inspection_records.model import InspectionRecord
+from backend.modules.inspections.model import InspectionRecord
 
 
 class InspectionRecordRepository:

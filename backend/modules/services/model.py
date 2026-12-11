@@ -1,18 +1,11 @@
-
-
 from datetime import date, datetime
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
-
-if TYPE_CHECKING:
-    from backend.modules.vehicles.model import Vehicle
-    from backend.modules.auth_users.model import User
 
 
 class ServiceRecord(Base):
@@ -56,7 +49,3 @@ class ServiceRecord(Base):
         nullable=False,
         server_default=func.now(),
     )
-
-    vehicle: Mapped["Vehicle"] = relationship()
-
-    creator: Mapped["User"] = relationship()

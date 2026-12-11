@@ -63,7 +63,7 @@ def respond_to_access_request(
     payload: AccessRequestRespond,
     access_request: OwnedAccessRequestDep,
     service: AccessRequestServiceDep,
-    _: CurrentUserDep = VehicleOwnerRoleDep,
+    _: VehicleOwnerRoleDep,
 ) -> AccessRequestResponse:
     """Approve or reject a pending incoming access request."""
 
