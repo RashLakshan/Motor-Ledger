@@ -1,0 +1,55 @@
+
+from datetime import date, datetime
+from uuid import UUID
+
+from backend.core.base_schema import AppBaseModel
+from backend.modules.vehicles.model import (
+    VehicleTypeEnum,
+    FuelTypeEnum,
+    RegistrationStatusEnum,
+)
+
+class VehicleCreate(AppBaseModel):
+    """Request payload to register a new vehicle."""
+
+    plate_number: str
+    vin_chassis: str
+    engine_no: str
+    vehicle_type: VehicleTypeEnum
+    make: str
+    model: str
+    year: int
+    color: str
+    fuel_type: FuelTypeEnum | None = None
+
+
+class VehicleUpdate(AppBaseModel):
+    """Request payload to update vehicle details."""
+
+    plate_number: str | None = None
+    vin_chassis: str | None = None
+    engine_no: str | None = None
+    vehicle_type: VehicleTypeEnum | None = None
+    make: str | None = None
+    model: str | None = None
+    year: int | None = None
+    color: str | None = None
+    fuel_type: FuelTypeEnum | None = None
+
+
+class VehicleResponse(AppBaseModel):
+    """Outgoing representation of a vehicle."""
+
+    id: UUID
+    plate_number: str
+    vin_chassis: str
+    engine_no: str
+    vehicle_type: VehicleTypeEnum
+    make: str
+    model: str
+    year: int
+    color: str
+    fuel_type: FuelTypeEnum | None = None
+    reg_status: RegistrationStatusEnum
+    created_at: datetime
+    updated_at: datetime

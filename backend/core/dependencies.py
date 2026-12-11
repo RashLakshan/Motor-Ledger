@@ -23,6 +23,17 @@ from backend.modules.organizations.repo import OrganizationRepository
 from backend.modules.organizations.service import OrganizationService
 from backend.modules.vehicles.repo import VehicleRepository
 from backend.modules.vehicles.service import VehicleService
+from backend.modules.accidents.model import Accident
+from backend.modules.accidents.repo import AccidentRepository
+from backend.modules.accidents.service import AccidentService
+from backend.modules.insurance.model import Insurance
+from backend.modules.insurance.repo import InsuranceRepository
+from backend.modules.insurance.service import InsuranceService
+from backend.modules.services.repo import ServiceRecordRepository
+from backend.modules.services.service import ServiceRecordService
+from backend.modules.inspections.model import InspectionRecord
+from backend.modules.inspections.repo import InspectionRecordRepository
+from backend.modules.inspections.service import InspectionRecordService
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -257,4 +268,148 @@ def get_owned_access_request(
 OwnedAccessRequestDep = Annotated[
     AccessRequest,
     Depends(get_owned_access_request),
+]
+
+def get_accident_repo(db: SessionDep) -> AccidentRepository:
+    """Provide a request-scoped AccidentRepository instance."""
+    return AccidentRepository(db)
+
+
+AccidentRepoDep = Annotated[
+    AccidentRepository,
+    Depends(get_accident_repo),
+]
+
+def get_insurance_repo(db: SessionDep) -> InsuranceRepository:
+    """Provide a request-scoped InsuranceRepository instance."""
+    return InsuranceRepository(db)
+
+
+InsuranceRepoDep = Annotated[
+    InsuranceRepository,
+    Depends(get_insurance_repo),
+]
+
+def get_service_record_repo(db: SessionDep) -> ServiceRecordRepository:
+    """Provide a request-scoped ServiceRecordRepository instance."""
+    return ServiceRecordRepository(db)
+
+
+ServiceRecordRepoDep = Annotated[
+    ServiceRecordRepository,
+    Depends(get_service_record_repo),
+]
+
+def get_inspection_repo(db: SessionDep) -> InspectionRecordRepository:
+    """Provide a request-scoped InspectionRecordRepository instance."""
+    return InspectionRecordRepository(db)
+
+
+InspectionRepoDep = Annotated[
+    InspectionRecordRepository,
+    Depends(get_inspection_repo),
+]
+
+
+def get_accident_service(
+    accident_repo: AccidentRepoDep,
+    access_request_repo: AccessRequestRepoDep,
+    access_request_service: AccessRequestServiceDep,
+) -> AccidentService:
+    """Provide a request-scoped AccidentService instance."""
+    return AccidentService(
+        accident_repo,
+        access_request_repo,
+        access_request_service,
+    )
+
+
+AccidentServiceDep = Annotated[
+    AccidentService,
+    Depends(get_accident_service),
+]
+
+def get_insurance_service(
+    insurance_repo: InsuranceRepoDep,
+    access_request_repo: AccessRequestRepoDep,
+    access_request_service: AccessRequestServiceDep,
+) -> InsuranceService:
+    """Provide a request-scoped InsuranceService instance."""
+    return InsuranceService(
+        insurance_repo,
+        access_request_repo,
+        access_request_service,
+    )
+
+
+InsuranceServiceDep = Annotated[
+    InsuranceService,
+    Depends(get_insurance_service),
+]
+
+def get_owned_insurance(
+    insurance_id: UUID,
+    current_user: CurrentUserDep,
+    repo: InsuranceRepoDep,
+    access_request_repo: AccessRequestRepoDep,
+) -> Insurance:
+    """Fetch an insurance record and enforce creator or current vehicle owner access."""
+
+    insurance: Insurance | None = repo.get_by_id(insurance_id)
+
+    if insurance is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Insurance record not found",
+        )
+
+    # Allow the original creator.
+    if insurance.created_by == current_user.id:
+        return insurance
+
+    # Check the vehicle's current owner.
+    current_owner = access_request_repo.get_current_owner(
+        insurance.vehicle_id
+    )
+
+    if current_owner is None or current_owner.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the insurance creator or current vehicle owner can access this record",
+        )
+
+    return insurance
+
+
+OwnedInsuranceDep = Annotated[
+    Insurance,
+    Depends(get_owned_insurance),
+]
+
+def get_service_record_service(
+    service_record_repo: ServiceRecordRepoDep,
+) -> ServiceRecordService:
+    """Provide a request-scoped ServiceRecordService instance."""
+    return ServiceRecordService(service_record_repo)
+
+
+ServiceRecordServiceDep = Annotated[
+    ServiceRecordService,
+    Depends(get_service_record_service),
+]
+
+def get_inspection_service(
+    inspection_repo: InspectionRepoDep,
+    vehicle_repo: VehicleRepoDep,
+) -> InspectionRecordService:
+    """Provide a request-scoped InspectionRecordService instance."""
+    return InspectionRecordService(
+        inspection_repo,
+        vehicle_repo,
+    )
+
+
+InspectionServiceDep = Annotated[
+    InspectionRecordService,
+    Depends(get_inspection_service),
 ]
