@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from backend.core.dependencies import CurrentUser
 from backend.modules.access_requests.repo import AccessRequestRepository
 from backend.modules.access_requests.service import AccessRequestService
-from backend.modules.auth_users.model import User, UserRoleEnum
+from backend.modules.auth_users.model import UserRoleEnum
 from backend.modules.inspections.model import InspectionRecord
 from backend.modules.inspections.repo import InspectionRecordRepository
 from backend.modules.inspections.schema import (
@@ -14,7 +14,7 @@ from backend.modules.inspections.schema import (
     InspectionRecordResponse,
     InspectionRecordUpdateRequest,
 )
-from backend.modules.vehicles.model import OwnershipHistory, Vehicle
+from backend.modules.vehicles.model import Vehicle
 from backend.modules.vehicles.repo import VehicleRepository
 
 
@@ -67,13 +67,7 @@ class InspectionRecordService:
     ) -> bool:
         if self.access_repo is None:
             return False
-        ownership: OwnershipHistory | None = self.access_repo.get_current_owner(
-            vehicle_id
-        )
-        if ownership is None or not ownership.owner_nic:
-            return False
-        owner_user: User | None = self.access_repo.get_user_by_nic(ownership.owner_nic)
-        return owner_user is not None and owner_user.id == current_user.id
+        return self.access_repo.is_current_owner(vehicle_id, current_user.id)
 
     def create_inspection_record(
         self,

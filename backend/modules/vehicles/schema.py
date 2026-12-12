@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from backend.core.base_schema import AppBaseModel
@@ -54,6 +54,22 @@ class VehicleResponse(AppBaseModel):
     reg_status: RegistrationStatusEnum
     created_at: datetime
     updated_at: datetime
+
+
+class OwnershipTransferRequest(AppBaseModel):
+    """DMT-admin request to transfer a vehicle to a new owner by NIC."""
+
+    new_owner_nic: str
+    transfer_date: date | None = None
+
+
+class OwnershipTransferResponse(AppBaseModel):
+    """Outgoing confirmation of an ownership transfer."""
+
+    vehicle_id: UUID
+    previous_owner_nic: str | None = None
+    new_owner_nic: str
+    start_date: date
 
 
 class PublicVehicleLookupResponse(AppBaseModel):

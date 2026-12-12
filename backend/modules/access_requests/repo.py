@@ -62,19 +62,43 @@ class AccessRequestRepository:
         )
         return self.db.scalar(stmt)
 
-    def expire_stale_approved_requests(
+    def is_current_owner(self, vehicle_id: UUID, user_id: UUID) -> bool:
+        """Check if user_id matches the current owner resolved from ownership_history.owner_nic.
+
+        Single shared implementation of "is this user the current vehicle owner" -
+        used everywhere that check is needed instead of each module re-deriving it.
+        """
+        current_owner: OwnershipHistory | None = self.get_current_owner(vehicle_id)
+        if current_owner is None or not current_owner.owner_nic:
+            return False
+
+        owner_user: User | None = self.get_user_by_nic(current_owner.owner_nic)
+        return owner_user is not None and owner_user.id == user_id
+
+    def expire_stale_requests(
         self,
         *,
         vehicle_id: UUID | None = None,
         requester_id: UUID | None = None,
         owner_id: UUID | None = None,
     ) -> None:
-        """Mark approved access requests whose expires_at is in the past as expired."""
+        """Mark pending/approved requests whose expires_at has passed as expired.
+
+        expires_at holds two different windows depending on status: for a PENDING
+        request it's the 7-day auto-expiry if the owner never responds; for an
+        APPROVED request it's the 24-hour viewing window. Either way, once it's in
+        the past the request is simply EXPIRED.
+        """
         now_utc: datetime = datetime.now(timezone.utc)
         stmt = (
             update(AccessRequest)
             .where(
-                AccessRequest.status == AccessRequestStatusEnum.APPROVED,
+                AccessRequest.status.in_(
+                    [
+                        AccessRequestStatusEnum.PENDING,
+                        AccessRequestStatusEnum.APPROVED,
+                    ]
+                ),
                 AccessRequest.expires_at <= now_utc,
             )
             .values(status=AccessRequestStatusEnum.EXPIRED)
@@ -217,7 +241,7 @@ class AccessRequestRepository:
         requester_id: UUID,
     ) -> bool:
         """Return True iff an unexpired approved request exists, expiring stale ones."""
-        self.expire_stale_approved_requests(
+        self.expire_stale_requests(
             vehicle_id=vehicle_id,
             requester_id=requester_id,
         )

@@ -4,9 +4,13 @@ from uuid import UUID
 from fastapi import HTTPException, status
 
 from backend.core.dependencies import CurrentUser
+from backend.modules.access_requests.repo import AccessRequestRepository
+from backend.modules.auth_users.model import UserRoleEnum
 from backend.modules.vehicles.model import OwnershipHistory, Vehicle
 from backend.modules.vehicles.repo import VehicleRepository
 from backend.modules.vehicles.schema import (
+    OwnershipTransferRequest,
+    OwnershipTransferResponse,
     PublicVehicleLookupResponse,
     VehicleCreate,
     VehicleResponse,
@@ -15,25 +19,20 @@ from backend.modules.vehicles.schema import (
 
 
 class VehicleService:
-    """Business logic for vehicle registration and ownership management."""
+    """Business logic for vehicle registration and ownership management.
 
-    def __init__(self, vehicle_repo: VehicleRepository) -> None:
-        self.repo: VehicleRepository = vehicle_repo
+    Registering, editing, and transferring ownership of a vehicle is a DMT-admin-only
+    flow (the owner physically meets a DMT admin, who verifies their NIC). Vehicle
+    owners only ever read: list_my_vehicles / get_vehicle, matched by their own NIC.
+    """
 
-    def _is_current_owner(
+    def __init__(
         self,
-        vehicle_id: UUID,
-        current_user: CurrentUser,
-    ) -> bool:
-        ownership: OwnershipHistory | None = self.repo.get_current_ownership(vehicle_id)
-        if ownership is None or not ownership.owner_nic:
-            return False
-
-        user_nic = getattr(current_user, "nic", None)
-        if not user_nic:
-            return False
-
-        return ownership.owner_nic.strip().upper() == user_nic.strip().upper()
+        vehicle_repo: VehicleRepository,
+        access_request_repo: AccessRequestRepository,
+    ) -> None:
+        self.repo: VehicleRepository = vehicle_repo
+        self.access_repo: AccessRequestRepository = access_request_repo
 
     def lookup_by_plate(
         self,
@@ -136,7 +135,9 @@ class VehicleService:
                 detail="Vehicle not found",
             )
 
-        if not self._is_current_owner(vehicle_id, current_user):
+        if current_user.role != UserRoleEnum.DMT_ADMIN and not self.access_repo.is_current_owner(
+            vehicle_id, current_user.id
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are not the current owner of this vehicle",
@@ -150,19 +151,13 @@ class VehicleService:
         payload: VehicleUpdate,
         current_user: CurrentUser,
     ) -> VehicleResponse:
-        """Update a vehicle after verifying current ownership."""
+        """Update vehicle details. DMT-admin only (enforced at the router level)."""
 
         vehicle: Vehicle | None = self.repo.get_by_id(vehicle_id)
         if vehicle is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Vehicle not found",
-            )
-
-        if not self._is_current_owner(vehicle_id, current_user):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the current vehicle owner can update this vehicle",
             )
 
         if payload.plate_number is not None:
@@ -197,3 +192,50 @@ class VehicleService:
         )
 
         return VehicleResponse.model_validate(vehicle)
+
+    def transfer_ownership(
+        self,
+        vehicle_id: UUID,
+        payload: OwnershipTransferRequest,
+    ) -> OwnershipTransferResponse:
+        """Close the current ownership record and open a new one for the new owner.
+
+        DMT-admin only (enforced at the router level): the new owner physically
+        comes in, the admin verifies their NIC, and the transfer is recorded here.
+        """
+        vehicle: Vehicle | None = self.repo.get_by_id(vehicle_id)
+        if vehicle is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehicle not found",
+            )
+
+        transfer_date: date = payload.transfer_date or date.today()
+
+        previous_ownership: OwnershipHistory | None = self.repo.get_current_ownership(
+            vehicle_id
+        )
+        previous_owner_nic: str | None = (
+            previous_ownership.owner_nic if previous_ownership is not None else None
+        )
+
+        if previous_ownership is not None:
+            if previous_ownership.start_date > transfer_date:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="transfer_date cannot be before the current ownership's start_date",
+                )
+            self.repo.end_current_ownership(vehicle_id, transfer_date)
+
+        new_ownership: OwnershipHistory = self.repo.create_ownership_history(
+            vehicle_id=vehicle_id,
+            owner_nic=payload.new_owner_nic,
+            start_date=transfer_date,
+        )
+
+        return OwnershipTransferResponse(
+            vehicle_id=vehicle.id,
+            previous_owner_nic=previous_owner_nic,
+            new_owner_nic=new_ownership.owner_nic,
+            start_date=new_ownership.start_date,
+        )

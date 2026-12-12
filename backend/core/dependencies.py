@@ -24,7 +24,6 @@ from backend.modules.insurance.model import Insurance
 from backend.modules.insurance.repo import InsuranceRepository
 from backend.modules.organizations.repo import OrganizationRepository
 from backend.modules.services.repo import ServiceRecordRepository
-from backend.modules.vehicles.model import OwnershipHistory
 from backend.modules.vehicles.repo import VehicleRepository
 
 if TYPE_CHECKING:
@@ -150,12 +149,12 @@ AccessRequestServiceDep = Annotated[
 
 def get_vehicle_service(
     vehicle_repo: VehicleRepoDep,
-    access_request_service: AccessRequestServiceDep,
+    access_request_repo: AccessRequestRepoDep,
 ) -> "VehicleService":
     """Provide a request-scoped VehicleService instance."""
     from backend.modules.vehicles.service import VehicleService
 
-    return VehicleService(vehicle_repo, access_request_service)
+    return VehicleService(vehicle_repo, access_request_repo)
 
 
 VehicleServiceDep = Annotated["VehicleService", Depends(get_vehicle_service)]
@@ -216,6 +215,7 @@ def get_current_user(
         id=user.id,
         email=user.email,
         role=user.role,
+        nic=user.nic,
         organization_id=user.organization_id,
         is_active=user.is_active,
     )
@@ -372,31 +372,11 @@ InsuranceServiceDep = Annotated[
 ]
 
 
-def _is_current_vehicle_owner(
-    vehicle_id: UUID,
-    user_id: UUID,
-    access_request_repo: AccessRequestRepository,
-    user_repo: UserRepository,
-) -> bool:
-    """Check if user_id matches the current owner resolved from ownership_history.owner_nic."""
-    current_owner: OwnershipHistory | None = access_request_repo.get_current_owner(
-        vehicle_id
-    )
-    if current_owner is None or not current_owner.owner_nic:
-        return False
-
-    owner_user: User | None = user_repo.get_by_nic(
-        current_owner.owner_nic.strip().upper()
-    )
-    return owner_user is not None and owner_user.id == user_id
-
-
 def get_owned_insurance(
     insurance_id: UUID,
     current_user: CurrentUserDep,
     repo: InsuranceRepoDep,
     access_request_repo: AccessRequestRepoDep,
-    user_repo: UserRepoDep,
 ) -> Insurance:
     """Fetch an insurance record and enforce creator or current vehicle owner access."""
     insurance: Insurance | None = repo.get_by_id(insurance_id)
@@ -410,12 +390,7 @@ def get_owned_insurance(
     if insurance.created_by == current_user.id:
         return insurance
 
-    if not _is_current_vehicle_owner(
-        vehicle_id=insurance.vehicle_id,
-        user_id=current_user.id,
-        access_request_repo=access_request_repo,
-        user_repo=user_repo,
-    ):
+    if not access_request_repo.is_current_owner(insurance.vehicle_id, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the insurance creator or current vehicle owner can access this record",
@@ -479,7 +454,6 @@ def get_owned_accident(
     current_user: CurrentUserDep,
     repo: AccidentRepoDep,
     access_request_repo: AccessRequestRepoDep,
-    user_repo: UserRepoDep,
 ) -> Accident:
     """Fetch an accident record and enforce creator or current vehicle owner access."""
     accident: Accident | None = repo.get_by_id(accident_id)
@@ -492,12 +466,7 @@ def get_owned_accident(
     if accident.created_by == current_user.id:
         return accident
 
-    if not _is_current_vehicle_owner(
-        vehicle_id=accident.vehicle_id,
-        user_id=current_user.id,
-        access_request_repo=access_request_repo,
-        user_repo=user_repo,
-    ):
+    if not access_request_repo.is_current_owner(accident.vehicle_id, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the accident creator or current vehicle owner can access this record",

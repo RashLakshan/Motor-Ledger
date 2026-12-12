@@ -5,10 +5,13 @@ from fastapi import APIRouter, Query
 
 from backend.core.dependencies import (
     CurrentUserDep,
+    DmtAdminDep,
     VehicleOwnerRoleDep,
     VehicleServiceDep,
 )
 from backend.modules.vehicles.schema import (
+    OwnershipTransferRequest,
+    OwnershipTransferResponse,
     PublicVehicleLookupResponse,
     VehicleCreate,
     VehicleResponse,
@@ -43,9 +46,9 @@ def create_vehicle(
     payload: VehicleCreate,
     current_user: CurrentUserDep,
     service: VehicleServiceDep,
-    _: VehicleOwnerRoleDep,
+    _: DmtAdminDep,
 ) -> VehicleResponse:
-    """Register a new vehicle."""
+    """Register a new vehicle. DMT admin only - the owner never registers themselves."""
 
     return service.create_vehicle(payload, current_user)
 
@@ -87,8 +90,26 @@ def update_vehicle(
     payload: VehicleUpdate,
     current_user: CurrentUserDep,
     service: VehicleServiceDep,
-    _: VehicleOwnerRoleDep,
+    _: DmtAdminDep,
 ) -> VehicleResponse:
-    """Update a vehicle owned by the authenticated user."""
+    """Update a vehicle's registered details. DMT admin only."""
 
     return service.update_vehicle(vehicle_id, payload, current_user)
+
+
+@router.post(
+    path="/{vehicle_id}/transfer-ownership",
+    response_model=OwnershipTransferResponse,
+)
+def transfer_vehicle_ownership(
+    vehicle_id: UUID,
+    payload: OwnershipTransferRequest,
+    service: VehicleServiceDep,
+    _: DmtAdminDep,
+) -> OwnershipTransferResponse:
+    """Close the current ownership record and open a new one for the new owner.
+
+    DMT admin only - the new owner physically comes in and has their NIC verified.
+    """
+
+    return service.transfer_ownership(vehicle_id, payload)

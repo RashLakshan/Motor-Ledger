@@ -59,7 +59,7 @@ class AccessRequestService:
                 detail="Vehicle not found",
             )
 
-        self.repo.expire_stale_approved_requests(
+        self.repo.expire_stale_requests(
             vehicle_id=vehicle.id,
             requester_id=current_user.id,
         )
@@ -102,7 +102,7 @@ class AccessRequestService:
             )
 
         initial_expiry: datetime = datetime.now(timezone.utc) + timedelta(
-            hours=self.settings.access_request_expire_hours
+            days=self.settings.access_request_pending_expire_days
         )
         created_request: AccessRequest = self.repo.create_pending_request(
             vehicle_id=vehicle.id,
@@ -117,7 +117,7 @@ class AccessRequestService:
         current_user: CurrentUser,
     ) -> list[AccessRequestResponse]:
         """List outgoing access requests submitted by the current user."""
-        self.repo.expire_stale_approved_requests(requester_id=current_user.id)
+        self.repo.expire_stale_requests(requester_id=current_user.id)
         rows = self.repo.list_by_requester(current_user.id)
         return [self._to_response(req, veh) for req, veh, _, _ in rows]
 
@@ -126,7 +126,7 @@ class AccessRequestService:
         current_user: CurrentUser,
     ) -> list[AccessRequestResponse]:
         """List incoming access requests where the current user is the target owner."""
-        self.repo.expire_stale_approved_requests(owner_id=current_user.id)
+        self.repo.expire_stale_requests(owner_id=current_user.id)
         rows = self.repo.list_by_owner(current_user.id)
         return [self._to_response(req, veh) for req, veh, _, _ in rows]
 
@@ -136,7 +136,7 @@ class AccessRequestService:
         payload: AccessRequestRespond,
     ) -> AccessRequestResponse:
         """Approve (setting UTC expiry) or reject a pending access request."""
-        self.repo.expire_stale_approved_requests(vehicle_id=access_request.vehicle_id)
+        self.repo.expire_stale_requests(vehicle_id=access_request.vehicle_id)
 
         if access_request.status != AccessRequestStatusEnum.PENDING:
             raise HTTPException(

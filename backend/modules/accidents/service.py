@@ -12,12 +12,18 @@ from backend.modules.accidents.schema import (
     AccidentResponse,
     AccidentUpdate,
 )
-from backend.modules.auth_users.model import User
-from backend.modules.vehicles.model import OwnershipHistory, Vehicle
+from backend.modules.auth_users.model import UserRoleEnum
+from backend.modules.vehicles.model import Vehicle
 
 
 class AccidentService:
-    """Business logic for vehicle accident reporting and management."""
+    """Business logic for vehicle accident reporting and management.
+
+    police_officer can log an accident for any vehicle - it doesn't need the owner's
+    sign-off, the same way service/insurance/inspection providers work in their own
+    modules. The current owner can also self-report. Viewing a vehicle's accident
+    history additionally opens up to anyone with an approved access request.
+    """
 
     def __init__(
         self,
@@ -46,32 +52,33 @@ class AccidentService:
             created_at=accident.created_at,
         )
 
-    def _get_current_owner_user(
-        self,
-        vehicle_id: UUID,
-    ) -> User | None:
-        """Resolve the current owner's User row via active ownership_history.owner_nic."""
-        ownership_record: OwnershipHistory | None = self.access_repo.get_current_owner(
-            vehicle_id
-        )
-
-        if ownership_record is None or not ownership_record.owner_nic:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Vehicle has no active current owner",
-            )
-
-        return self.access_repo.get_user_by_nic(ownership_record.owner_nic)
-
-    def _check_vehicle_access(
+    def _check_create_permission(
         self,
         vehicle_id: UUID,
         current_user: CurrentUser,
     ) -> None:
-        """Allow the current owner or a user with active approved access."""
-        owner_user: User | None = self._get_current_owner_user(vehicle_id)
+        """Allow police officers (any vehicle) or the vehicle's current owner."""
+        if current_user.role == UserRoleEnum.POLICE_OFFICER:
+            return
 
-        if owner_user is not None and owner_user.id == current_user.id:
+        if self.access_repo.is_current_owner(vehicle_id, current_user.id):
+            return
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a police officer or the current vehicle owner can report an accident",
+        )
+
+    def _check_view_permission(
+        self,
+        vehicle_id: UUID,
+        current_user: CurrentUser,
+    ) -> None:
+        """Allow police officers, the current owner, or an approved access request."""
+        if current_user.role == UserRoleEnum.POLICE_OFFICER:
+            return
+
+        if self.access_repo.is_current_owner(vehicle_id, current_user.id):
             return
 
         if not self.access_service.has_active_access(
@@ -88,13 +95,11 @@ class AccidentService:
         accident: Accident,
         current_user: CurrentUser,
     ) -> None:
-        """Allow the accident creator or current vehicle owner."""
+        """Allow the accident creator or current vehicle owner to update/delete it."""
         if accident.created_by == current_user.id:
             return
 
-        owner_user: User | None = self._get_current_owner_user(accident.vehicle_id)
-
-        if owner_user is None or owner_user.id != current_user.id:
+        if not self.access_repo.is_current_owner(accident.vehicle_id, current_user.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the accident creator or current vehicle owner can perform this action",
@@ -114,7 +119,7 @@ class AccidentService:
                 detail="Vehicle not found",
             )
 
-        self._check_vehicle_access(vehicle.id, current_user)
+        self._check_create_permission(vehicle.id, current_user)
 
         created_accident: Accident = self.repo.create_accident(
             vehicle_id=vehicle.id,
@@ -151,7 +156,7 @@ class AccidentService:
                 detail="Vehicle not found",
             )
 
-        self._check_vehicle_access(vehicle.id, current_user)
+        self._check_view_permission(vehicle.id, current_user)
 
         rows = self.repo.list_by_vehicle(vehicle.id)
 

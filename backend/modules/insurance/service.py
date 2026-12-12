@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from backend.core.dependencies import CurrentUser
 from backend.modules.access_requests.repo import AccessRequestRepository
 from backend.modules.access_requests.service import AccessRequestService
-from backend.modules.auth_users.model import User
+from backend.modules.auth_users.model import UserRoleEnum
 from backend.modules.insurance.model import CoverageTypeEnum, Insurance
 from backend.modules.insurance.repo import InsuranceRepository
 from backend.modules.insurance.schema import (
@@ -14,11 +14,17 @@ from backend.modules.insurance.schema import (
     InsuranceResponse,
     InsuranceUpdate,
 )
-from backend.modules.vehicles.model import OwnershipHistory, Vehicle
+from backend.modules.vehicles.model import Vehicle
 
 
 class InsuranceService:
-    """Business logic for vehicle insurance management."""
+    """Business logic for vehicle insurance management.
+
+    insurance_provider can create a policy for any vehicle - it doesn't need the
+    owner's sign-off, the same way accident/service/inspection providers work in
+    their own modules. The current owner can also self-report. Viewing a vehicle's
+    insurance history additionally opens up to anyone with an approved access request.
+    """
 
     def __init__(
         self,
@@ -47,32 +53,33 @@ class InsuranceService:
             created_at=insurance.created_at,
         )
 
-    def _get_current_owner_user(
-        self,
-        vehicle_id: UUID,
-    ) -> User | None:
-        """Resolve the current owner's User row via active ownership_history.owner_nic."""
-        ownership_record: OwnershipHistory | None = self.access_repo.get_current_owner(
-            vehicle_id
-        )
-
-        if ownership_record is None or not ownership_record.owner_nic:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Vehicle has no active current owner",
-            )
-
-        return self.access_repo.get_user_by_nic(ownership_record.owner_nic)
-
-    def _check_vehicle_access(
+    def _check_create_permission(
         self,
         vehicle_id: UUID,
         current_user: CurrentUser,
     ) -> None:
-        """Allow the current owner or a user with active approved access."""
-        owner_user: User | None = self._get_current_owner_user(vehicle_id)
+        """Allow insurance providers (any vehicle) or the vehicle's current owner."""
+        if current_user.role == UserRoleEnum.INSURANCE_PROVIDER:
+            return
 
-        if owner_user is not None and owner_user.id == current_user.id:
+        if self.access_repo.is_current_owner(vehicle_id, current_user.id):
+            return
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an insurance provider or the current vehicle owner can create a policy",
+        )
+
+    def _check_view_permission(
+        self,
+        vehicle_id: UUID,
+        current_user: CurrentUser,
+    ) -> None:
+        """Allow insurance providers, the current owner, or an approved access request."""
+        if current_user.role == UserRoleEnum.INSURANCE_PROVIDER:
+            return
+
+        if self.access_repo.is_current_owner(vehicle_id, current_user.id):
             return
 
         if not self.access_service.has_active_access(
@@ -89,13 +96,11 @@ class InsuranceService:
         insurance: Insurance,
         current_user: CurrentUser,
     ) -> None:
-        """Allow the insurance creator or current vehicle owner."""
+        """Allow the insurance creator or current vehicle owner to update/delete it."""
         if insurance.created_by == current_user.id:
             return
 
-        owner_user: User | None = self._get_current_owner_user(insurance.vehicle_id)
-
-        if owner_user is None or owner_user.id != current_user.id:
+        if not self.access_repo.is_current_owner(insurance.vehicle_id, current_user.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the insurance creator or current vehicle owner can perform this action",
@@ -127,7 +132,7 @@ class InsuranceService:
                 detail="Vehicle not found",
             )
 
-        self._check_vehicle_access(vehicle.id, current_user)
+        self._check_create_permission(vehicle.id, current_user)
         self._validate_dates(payload.valid_from, payload.valid_to)
 
         existing: Insurance | None = self.repo.get_by_policy_no(payload.policy_no)
@@ -172,7 +177,7 @@ class InsuranceService:
                 detail="Vehicle not found",
             )
 
-        self._check_vehicle_access(vehicle.id, current_user)
+        self._check_view_permission(vehicle.id, current_user)
 
         rows = self.repo.list_by_vehicle(vehicle.id)
 

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
 
     frontend_origins: list[str] = ["http://127.0.0.1:5500", "http://localhost:5500"]
     access_request_expire_hours: int = 24
+    access_request_pending_expire_days: int = 7
 
     supported_jwt_algorithms: list[str] = ["ES256", "RS256"]
     supabase_audience: str = "authenticated"
