@@ -105,6 +105,41 @@ class InspectionRecordService:
         )
         return self._to_response(created_inspection)
 
+    def list_vehicle_inspections(
+        self,
+        current_user: CurrentUser,
+        vehicle_id: UUID,
+    ) -> list[InspectionRecordResponse]:
+        """List inspection records for a vehicle (inspection providers, the current owner, or approved access)."""
+        vehicle: Vehicle | None = self.vehicle_repo.get_by_id(vehicle_id)
+        if vehicle is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehicle not found",
+            )
+
+        has_approved = (
+            self.access_service.has_active_access(
+                vehicle_id=vehicle_id,
+                requester_id=current_user.id,
+            )
+            if self.access_service is not None
+            else False
+        )
+
+        if (
+            current_user.role != UserRoleEnum.INSPECTION_PROVIDER
+            and not self._is_current_owner(vehicle_id, current_user)
+            and not has_approved
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to access this vehicle",
+            )
+
+        records = self.inspection_repo.list_by_vehicle(vehicle_id)
+        return [self._to_response(record) for record in records]
+
     def get_inspection_record(
         self,
         current_user: CurrentUser,

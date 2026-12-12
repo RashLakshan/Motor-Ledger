@@ -24,16 +24,30 @@ router = APIRouter(
 
 
 @router.get(
-    "",
+    "/my-records",
     response_model=list[ServiceRecordResponse],
     status_code=status.HTTP_200_OK,
 )
-def list_service_records(
+def list_my_service_records(
     service: ServiceRecordServiceDep,
     current_user: CurrentUserDep,
 ) -> list[ServiceRecordResponse]:
-    """List service records."""
+    """List service records created by the current user."""
     return service.list_service_records(current_user)
+
+
+@router.get(
+    "/vehicle/{vehicle_id}",
+    response_model=list[ServiceRecordResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_vehicle_service_records(
+    vehicle_id: UUID,
+    service: ServiceRecordServiceDep,
+    current_user: CurrentUserDep,
+) -> list[ServiceRecordResponse]:
+    """List service records associated with a vehicle."""
+    return service.list_vehicle_service_records(vehicle_id, current_user)
 
 
 @router.get(

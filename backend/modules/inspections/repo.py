@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Select
 
 from backend.modules.inspections.model import InspectionRecord
+from backend.modules.vehicles.model import Vehicle
 
 
 class InspectionRecordRepository:
@@ -66,3 +67,17 @@ class InspectionRecordRepository:
         """Delete an inspection record."""
         self.db.delete(inspection_record)
         self.db.flush()
+
+    def get_vehicle_by_id(self, vehicle_id: UUID) -> Vehicle | None:
+        """Fetch a vehicle by ID."""
+        stmt: Select[tuple[Vehicle]] = select(Vehicle).where(Vehicle.id == vehicle_id)
+        return self.db.scalar(stmt)
+
+    def list_by_vehicle(self, vehicle_id: UUID) -> list[InspectionRecord]:
+        """List inspection records belonging to a vehicle, newest first."""
+        stmt: Select[tuple[InspectionRecord]] = (
+            select(InspectionRecord)
+            .where(InspectionRecord.vehicle_id == vehicle_id)
+            .order_by(InspectionRecord.inspection_date.desc())
+        )
+        return list(self.db.scalars(stmt).all())

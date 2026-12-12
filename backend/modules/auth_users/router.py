@@ -72,6 +72,19 @@ def invite_org_user(
     return service.invite_user_to_org(payload=payload, organization_id=org_id)
 
 
+@router.post(
+    path="/dmt/users/invite-owner",
+    response_model=UserResponse | dict[str, str | bool],
+    dependencies=[DmtAdminDep],
+)
+def invite_vehicle_owner(
+    payload: UserInviteRequest,
+    service: AuthUserServiceDep,
+) -> UserResponse | dict[str, str | bool]:
+    """Invite a vehicle owner by email. No organization involved - DMT admin only."""
+    return service.invite_vehicle_owner(payload)
+
+
 @router.get(
     path="/dmt/users",
     response_model=list[UserResponse],

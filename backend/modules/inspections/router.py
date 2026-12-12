@@ -35,6 +35,20 @@ def create_inspection_record(
 
 
 @router.get(
+    "/vehicle/{vehicle_id}",
+    response_model=list[InspectionRecordResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_vehicle_inspections(
+    vehicle_id: UUID,
+    current_user: CurrentUserDep,
+    service: InspectionServiceDep,
+) -> list[InspectionRecordResponse]:
+    """List inspection records associated with a vehicle."""
+    return service.list_vehicle_inspections(current_user, vehicle_id)
+
+
+@router.get(
     "/{inspection_id}",
     response_model=InspectionRecordResponse,
     status_code=status.HTTP_200_OK,

@@ -217,6 +217,48 @@ class AuthUserService:
 
         return {"invitation_status": True, "email": normalized_email}
 
+    def invite_vehicle_owner(
+        self,
+        payload: UserInviteRequest,
+    ) -> UserResponse | dict[str, str | bool]:
+        """Invite a vehicle owner by email. No organization - owners aren't institutional staff."""
+        normalized_email: str = payload.email.lower().strip()
+        existing = self.user_repo.get_user_by_email_with_org_name(normalized_email)
+        if existing is not None:
+            user, org_name = existing
+            return self._to_response(user, org_name)
+
+        try:
+            response: Any = self.supabase.auth.admin.invite_user_by_email(
+                normalized_email
+            )
+            auth_user = getattr(response, "user", None)
+            raw_user_id = getattr(auth_user, "id", None)
+            if raw_user_id is None and isinstance(response, dict):
+                raw_user_id = (response.get("user") or {}).get("id")
+            if raw_user_id is None:
+                raise ValueError("Missing user id in Supabase invite response")
+
+            user_id = UUID(str(raw_user_id))
+            self.supabase.auth.admin.update_user_by_id(
+                str(user_id),
+                {
+                    "app_metadata": {
+                        "role": UserRoleEnum.VEHICLE_OWNER.value,
+                        "email": normalized_email,
+                    }
+                },
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to update user role in authentication provider",
+            ) from exc
+
+        return {"invitation_status": True, "email": normalized_email}
+
     def complete_profile(
         self,
         user_id: UUID,

@@ -5,10 +5,17 @@ from fastapi import HTTPException, status
 
 from backend.core.dependencies import CurrentUser
 from backend.modules.access_requests.repo import AccessRequestRepository
+from backend.modules.access_requests.service import AccessRequestService
 from backend.modules.auth_users.model import UserRoleEnum
-from backend.modules.vehicles.model import OwnershipHistory, Vehicle
+from backend.modules.vehicles.model import (
+    OwnershipHistory,
+    RegistrationStatusEnum,
+    Vehicle,
+    VehicleTypeEnum,
+)
 from backend.modules.vehicles.repo import VehicleRepository
 from backend.modules.vehicles.schema import (
+    OwnershipHistoryEntryResponse,
     OwnershipTransferRequest,
     OwnershipTransferResponse,
     PublicVehicleLookupResponse,
@@ -30,9 +37,32 @@ class VehicleService:
         self,
         vehicle_repo: VehicleRepository,
         access_request_repo: AccessRequestRepository,
+        access_request_service: AccessRequestService,
     ) -> None:
         self.repo: VehicleRepository = vehicle_repo
         self.access_repo: AccessRequestRepository = access_request_repo
+        self.access_service: AccessRequestService = access_request_service
+
+    def _check_view_permission(
+        self,
+        vehicle_id: UUID,
+        current_user: CurrentUser,
+    ) -> None:
+        """Allow DMT admin, police, the current owner, or an approved access request."""
+        if current_user.role in (UserRoleEnum.DMT_ADMIN, UserRoleEnum.POLICE_OFFICER):
+            return
+
+        if self.access_repo.is_current_owner(vehicle_id, current_user.id):
+            return
+
+        if not self.access_service.has_active_access(
+            vehicle_id=vehicle_id,
+            requester_id=current_user.id,
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to access this vehicle",
+            )
 
     def lookup_by_plate(
         self,
@@ -104,6 +134,19 @@ class VehicleService:
         )
 
         return VehicleResponse.model_validate(vehicle)
+
+    def list_vehicles(
+        self,
+        *,
+        vehicle_type: VehicleTypeEnum | None = None,
+        reg_status: RegistrationStatusEnum | None = None,
+    ) -> list[VehicleResponse]:
+        """List all vehicles for DMT management, with optional filters."""
+        vehicles: list[Vehicle] = self.repo.list_vehicles(
+            vehicle_type=vehicle_type,
+            reg_status=reg_status,
+        )
+        return [VehicleResponse.model_validate(vehicle) for vehicle in vehicles]
 
     def list_my_vehicles(
         self,
@@ -192,6 +235,24 @@ class VehicleService:
         )
 
         return VehicleResponse.model_validate(vehicle)
+
+    def list_ownership_history(
+        self,
+        vehicle_id: UUID,
+        current_user: CurrentUser,
+    ) -> list[OwnershipHistoryEntryResponse]:
+        """List a vehicle's ownership history, oldest first."""
+        vehicle: Vehicle | None = self.repo.get_by_id(vehicle_id)
+        if vehicle is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehicle not found",
+            )
+
+        self._check_view_permission(vehicle_id, current_user)
+
+        records: list[OwnershipHistory] = self.repo.list_ownership_history(vehicle_id)
+        return [OwnershipHistoryEntryResponse.model_validate(r) for r in records]
 
     def transfer_ownership(
         self,

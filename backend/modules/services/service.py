@@ -57,6 +57,43 @@ class ServiceRecordService:
             ServiceRecordResponse.model_validate(record) for record, _, _ in records
         ]
 
+    def list_vehicle_service_records(
+        self,
+        vehicle_id: UUID,
+        current_user: CurrentUser,
+    ) -> list[ServiceRecordResponse]:
+        """List service records for a vehicle (service providers, the current owner, or approved access)."""
+        vehicle: Vehicle | None = self.repo.get_vehicle_by_id(vehicle_id)
+        if vehicle is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehicle not found",
+            )
+
+        has_approved = (
+            self.access_service.has_active_access(
+                vehicle_id=vehicle_id,
+                requester_id=current_user.id,
+            )
+            if self.access_service is not None
+            else False
+        )
+
+        if (
+            current_user.role != UserRoleEnum.SERVICE_PROVIDER
+            and not self._is_current_owner(vehicle_id, current_user)
+            and not has_approved
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to access this vehicle",
+            )
+
+        records = self.repo.list_by_vehicle(vehicle_id)
+        return [
+            ServiceRecordResponse.model_validate(record) for record, _, _ in records
+        ]
+
     def get_service_record(
         self,
         record_id: UUID,

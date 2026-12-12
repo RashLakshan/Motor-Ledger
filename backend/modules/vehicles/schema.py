@@ -56,6 +56,15 @@ class VehicleResponse(AppBaseModel):
     updated_at: datetime
 
 
+class OwnershipHistoryEntryResponse(AppBaseModel):
+    """One row of a vehicle's ownership history."""
+
+    id: UUID
+    owner_nic: str
+    start_date: date
+    end_date: date | None = None
+
+
 class OwnershipTransferRequest(AppBaseModel):
     """DMT-admin request to transfer a vehicle to a new owner by NIC."""
 

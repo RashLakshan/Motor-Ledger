@@ -150,11 +150,16 @@ AccessRequestServiceDep = Annotated[
 def get_vehicle_service(
     vehicle_repo: VehicleRepoDep,
     access_request_repo: AccessRequestRepoDep,
+    access_request_service: AccessRequestServiceDep,
 ) -> "VehicleService":
     """Provide a request-scoped VehicleService instance."""
     from backend.modules.vehicles.service import VehicleService
 
-    return VehicleService(vehicle_repo, access_request_repo)
+    return VehicleService(
+        vehicle_repo,
+        access_request_repo,
+        access_request_service,
+    )
 
 
 VehicleServiceDep = Annotated["VehicleService", Depends(get_vehicle_service)]
@@ -195,7 +200,14 @@ def get_current_user(
     )
 
     if result is None:
-        raise security.unauthorized_error("User profile not found")
+        # Token is valid (Supabase auth succeeded) but there's no public.users row yet -
+        # this is the "please finish onboarding" case, not an auth failure, so it's a
+        # 404 rather than a 401. The frontend uses this to route a freshly-logged-in
+        # user to the complete-profile screen instead of back to the login screen.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found",
+        )
 
     user, org_is_active = result
 
