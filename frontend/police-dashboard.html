@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Police Portal — Moter-Ledger</title>
+
+  <!-- Shared 3-Layer Custom CSS System -->
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <!-- Dynamic Role-Aware Navigation Bar (Mounted by js/core/ui.js) -->
+  <header id="navbar-root"></header>
+
+  <!-- Main Police Officer Workspace -->
+  <main class="container">
+    <!-- Page Header -->
+    <section class="page-header">
+      <div>
+        <h1>Police Officer Portal</h1>
+        <p class="page-subtitle">
+          Look up any registered vehicle, inspect full compliance and ownership history,
+          and log or manage official accident reports.
+        </p>
+      </div>
+      <div class="flex-gap">
+        <button type="button" id="btn-refresh-my-accidents" class="btn btn-secondary">
+          Refresh My Accidents
+        </button>
+      </div>
+    </section>
+
+    <!-- Global Status / Error Banner -->
+    <div id="police-alert-banner" class="alert hidden" role="alert"></div>
+
+    <!-- 1. Vehicle Number Search Section -->
+    <section class="card mb-4" aria-labelledby="search-heading">
+      <div class="card-header">
+        <h2 id="search-heading">Vehicle Lookup</h2>
+        <span class="badge badge-neutral">Roadside &amp; Investigation</span>
+      </div>
+      <form id="vehicle-search-form" class="form-grid" novalidate>
+        <div class="form-group">
+          <label for="search-plate-input">Registration Plate Number</label>
+          <input
+            type="text"
+            id="search-plate-input"
+            name="plate_number"
+            placeholder="e.g. WP CAB-4821"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="btn-search-vehicle" class="btn btn-primary">
+            Search Vehicle
+          </button>
+          <button type="button" id="btn-clear-search" class="btn btn-secondary">
+            Clear
+          </button>
+        </div>
+      </form>
+      <div id="search-loading" class="loading-state hidden" aria-live="polite">
+        Searching vehicle registry...
+      </div>
+      <div id="search-error" class="alert alert-error hidden" role="alert"></div>
+    </section>
+
+    <!-- 2. Vehicle Details Section (Shown after successful lookup) -->
+    <section id="vehicle-details-section" class="card mb-4 hidden" aria-labelledby="vehicle-details-heading">
+      <div class="card-header">
+        <div>
+          <h2 id="vehicle-details-heading">Vehicle Details</h2>
+          <p class="text-muted" id="vehicle-plate-subtitle">—</p>
+        </div>
+        <div id="vehicle-reg-status-badge"></div>
+      </div>
+
+      <div id="vehicle-details-loading" class="loading-state hidden" aria-live="polite">
+        Loading vehicle specifications...
+      </div>
+      <div id="vehicle-details-error" class="alert alert-error hidden" role="alert"></div>
+
+      <div id="vehicle-details-content" class="grid-3">
+        <div class="detail-item">
+          <span class="detail-label">Make &amp; Model</span>
+          <span class="detail-value" id="detail-make-model">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Year</span>
+          <span class="detail-value" id="detail-year">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Vehicle Type</span>
+          <span class="detail-value" id="detail-type">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Color</span>
+          <span class="detail-value" id="detail-color">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Fuel Type</span>
+          <span class="detail-value" id="detail-fuel">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">VIN / Chassis No</span>
+          <span class="detail-value" id="detail-vin">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Engine No</span>
+          <span class="detail-value" id="detail-engine">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Current Owner</span>
+          <span class="detail-value" id="detail-owner-name">—</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Owner NIC / Contact</span>
+          <span class="detail-value" id="detail-owner-contact">—</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Vehicle History Tabs Section -->
+    <section id="vehicle-history-section" class="card mb-4 hidden" aria-labelledby="history-heading">
+      <div class="card-header">
+        <h2 id="history-heading">Vehicle History &amp; Compliance</h2>
+        <span class="badge badge-info">Full Police Access</span>
+      </div>
+
+      <nav class="tabs-nav" role="tablist" aria-label="Vehicle History Categories">
+        <button
+          type="button"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          data-history-tab="ownership"
+        >
+          Ownership
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-history-tab="insurance"
+        >
+          Insurance
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-history-tab="service"
+        >
+          Service Records
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-history-tab="inspection"
+        >
+          Inspections
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-history-tab="accidents"
+        >
+          Accidents
+        </button>
+      </nav>
+
+      <!-- Tab Panels -->
+      <div id="tab-panel-ownership" class="tab-panel" role="tabpanel">
+        <div id="ownership-loading" class="loading-state hidden">Loading ownership history...</div>
+        <div id="ownership-error" class="alert alert-error hidden"></div>
+        <div id="ownership-empty" class="empty-state hidden">No ownership history recorded.</div>
+        <div id="ownership-list" class="table-responsive"></div>
+      </div>
+
+      <div id="tab-panel-insurance" class="tab-panel hidden" role="tabpanel">
+        <div id="insurance-loading" class="loading-state hidden">Loading insurance records...</div>
+        <div id="insurance-error" class="alert alert-error hidden"></div>
+        <div id="insurance-empty" class="empty-state hidden">No insurance policies recorded.</div>
+        <div id="insurance-list" class="table-responsive"></div>
+      </div>
+
+      <div id="tab-panel-service" class="tab-panel hidden" role="tabpanel">
+        <div id="service-loading" class="loading-state hidden">Loading service records...</div>
+        <div id="service-error" class="alert alert-error hidden"></div>
+        <div id="service-empty" class="empty-state hidden">No service records logged yet.</div>
+        <div id="service-list" class="table-responsive"></div>
+      </div>
+
+      <div id="tab-panel-inspection" class="tab-panel hidden" role="tabpanel">
+        <div id="inspection-loading" class="loading-state hidden">Loading inspection records...</div>
+        <div id="inspection-error" class="alert alert-error hidden"></div>
+        <div id="inspection-empty" class="empty-state hidden">No inspection records logged yet.</div>
+        <div id="inspection-list" class="table-responsive"></div>
+      </div>
+
+      <div id="tab-panel-accidents" class="tab-panel hidden" role="tabpanel">
+        <div id="accidents-loading" class="loading-state hidden">Loading accident history...</div>
+        <div id="accidents-error" class="alert alert-error hidden"></div>
+        <div id="accidents-empty" class="empty-state hidden">No accidents recorded for this vehicle.</div>
+        <div id="accidents-list" class="table-responsive"></div>
+      </div>
+    </section>
+
+    <!-- 4. Accident Management Section (Create / Edit) -->
+    <section id="accident-form-section" class="card mb-4 hidden" aria-labelledby="accident-form-heading">
+      <div class="card-header">
+        <h2 id="accident-form-heading">Log New Accident</h2>
+        <button type="button" id="btn-cancel-edit" class="btn btn-secondary hidden">
+          Cancel Edit
+        </button>
+      </div>
+
+      <div id="accident-form-banner" class="alert hidden" role="alert"></div>
+
+      <form id="accident-form" class="form-grid" novalidate>
+        <input type="hidden" id="accident-edit-id" value="" />
+
+        <div class="form-group">
+          <label for="accident-incident-date">Incident Date &amp; Time</label>
+          <input
+            type="datetime-local"
+            id="accident-incident-date"
+            name="incident_date"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="accident-location">Location</label>
+          <input
+            type="text"
+            id="accident-location"
+            name="location"
+            placeholder="e.g. Galle Road, Colombo 03"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="accident-severity">Severity</label>
+          <select id="accident-severity" name="severity" required>
+            <option value="">Select severity...</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="accident-report-no">Police Report No (Optional)</label>
+          <input
+            type="text"
+            id="accident-report-no"
+            name="police_report_no"
+            placeholder="e.g. PR-2026-0412"
+          />
+        </div>
+
+        <div class="form-group form-group-full">
+          <label for="accident-description">Description</label>
+          <textarea
+            id="accident-description"
+            name="description"
+            rows="3"
+            placeholder="Describe the incident, damages, and circumstances..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="form-actions form-group-full">
+          <button type="submit" id="btn-save-accident" class="btn btn-primary">
+            Log Accident
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 5. My Logged Accidents Section -->
+    <section id="my-accidents-section" class="card mb-4" aria-labelledby="my-accidents-heading">
+      <div class="card-header">
+        <h2 id="my-accidents-heading">My Logged Accidents</h2>
+        <span class="badge badge-neutral" id="my-accidents-count">0</span>
+      </div>
+
+      <div id="my-accidents-loading" class="loading-state hidden" aria-live="polite">
+        Loading your logged accidents...
+      </div>
+      <div id="my-accidents-error" class="alert alert-error hidden" role="alert"></div>
+      <div id="my-accidents-empty" class="empty-state hidden">
+        You have not logged any accident reports yet.
+      </div>
+      <div id="my-accidents-list" class="table-responsive"></div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/policeDashboard.js"></script>
+</body>
+</html>
