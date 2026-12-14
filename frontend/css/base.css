@@ -1,5 +1,7 @@
 /* ==========================================================================
-   Global Reset, Typography, Layout Grids & Shared Navigation Bar
+   Global Reset, Typography, Layout Grids & Figma-Aligned Navigation
+   Supports both Top Horizontal Bar (Public/Auth) and Desktop Left Sidebar
+   with Mobile Top Bar fallback (Authenticated Portals).
    ========================================================================== */
 
 *,
@@ -55,7 +57,10 @@ h3 { font-size: var(--text-lg); }
   flex: 1;
 }
 
-/* Top Navigation Bar */
+/* ==========================================================================
+   1. DEFAULT TOP HORIZONTAL NAVIGATION BAR (Public, Auth & Mobile View)
+   ========================================================================== */
+
 .navbar {
   background-color: var(--color-navy-900);
   color: var(--color-text-inverse);
@@ -113,9 +118,13 @@ h3 { font-size: var(--text-lg); }
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
-.nav-link:hover,
+.nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--color-text-inverse);
+}
+
 .nav-link.active {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--color-primary);
   color: var(--color-text-inverse);
 }
 
@@ -133,7 +142,95 @@ h3 { font-size: var(--text-lg); }
   color: var(--color-text-inverse);
 }
 
-/* Page Header Block */
+/* ==========================================================================
+   2. FIGMA DESKTOP LEFT SIDEBAR LAYOUT (Authenticated Portals > 900px)
+   ========================================================================== */
+
+@media (min-width: 901px) {
+  body.has-sidebar {
+    padding-left: 248px;
+  }
+
+  body.has-sidebar .navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 248px;
+    min-height: 100vh;
+    box-shadow: 2px 0 12px rgba(12, 35, 60, 0.12);
+  }
+
+  body.has-sidebar .navbar-inner {
+    height: 100%;
+    max-width: none;
+    padding: var(--space-5) var(--space-4);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+  }
+
+  body.has-sidebar .navbar-brand {
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  body.has-sidebar .navbar-links {
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  body.has-sidebar .nav-link {
+    display: flex;
+    align-items: center;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+  }
+
+  body.has-sidebar .nav-link.active {
+    background-color: var(--color-primary);
+    color: var(--color-text-inverse);
+    font-weight: 600;
+  }
+
+  body.has-sidebar .navbar-user {
+    margin-top: auto;
+    padding-left: 0;
+    padding-top: var(--space-4);
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  body.has-sidebar .navbar-user-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  body.has-sidebar .navbar-user .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  body.has-sidebar .container {
+    padding: var(--space-6) var(--space-8);
+  }
+}
+
+/* ==========================================================================
+   Page Header, Grids & Footer
+   ========================================================================== */
+
 .page-header {
   display: flex;
   align-items: flex-start;
@@ -149,7 +246,6 @@ h3 { font-size: var(--text-lg); }
   margin-top: var(--space-1);
 }
 
-/* Responsive Grids */
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -168,7 +264,6 @@ h3 { font-size: var(--text-lg); }
   gap: var(--space-4);
 }
 
-/* Shared Footer */
 .site-footer {
   background-color: var(--color-navy-900);
   color: #9fb3c8;

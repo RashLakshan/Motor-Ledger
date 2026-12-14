@@ -1,11 +1,22 @@
 /**
  * Shared UI Helpers (XSS-Safe)
- * Renders the role-aware navigation bar, toast banners, inline alerts,
- * loading button states, and safe DOM elements without raw HTML injection.
+ * Renders the Figma-aligned navigation bar (Left Sidebar on desktop for
+ * authenticated portals; Top Horizontal Bar for public/auth & mobile views),
+ * toast banners, inline alerts, and safe DOM elements.
  */
 import { signOut } from "./supabaseClient.js";
 import { getHomeUrlForRole } from "./authGuard.js";
 import { formatRole } from "./formatters.js";
+
+const PORTAL_SUBTITLES = {
+  public_user: "Citizen Portal",
+  vehicle_owner: "Owner Portal",
+  police_officer: "Police Portal",
+  insurance_provider: "Insurance Portal",
+  service_provider: "Service Portal",
+  inspection_provider: "Inspection Portal",
+  dmt_admin: "DMT Portal",
+};
 
 /**
  * Safely creates a DOM element with class name and textContent (prevents XSS).
@@ -69,23 +80,34 @@ function getNavLinksForUser(user) {
 }
 
 /**
- * Dynamically builds and mounts the top navigation bar inside #navbar-root.
+ * Dynamically builds and mounts the navigation inside #navbar-root.
+ * Uses the Figma Left Sidebar layout on desktop for authenticated portals,
+ * or Top Horizontal Bar when `user` is null or `options.layout === "top"`.
+ *
+ * @param {object|null} user Verified UserResponse object or null
+ * @param {{ layout?: "auto" | "top" }} options Optional layout override
  */
-export function renderNavbar(user = null) {
+export function renderNavbar(user = null, options = {}) {
   const mount = document.getElementById("navbar-root");
   if (!mount) return;
+
+  const useSidebar = Boolean(user) && options.layout !== "top";
+  document.body.classList.toggle("has-sidebar", useSidebar);
 
   mount.textContent = "";
 
   const nav = createEl("nav", "navbar");
   const inner = createEl("div", "navbar-inner");
 
-  // Brand logo & title
+  // Brand logo & portal subtitle
   const brand = createEl("a", "navbar-brand");
   brand.href = user ? getHomeUrlForRole(user.role) : "index.html";
   const brandTitle = createEl("span");
   brandTitle.textContent = "Moter-Ledger";
-  const brandSub = createEl("span", "navbar-brand-sub", "Sri Lanka Vehicle Registry");
+  const subtitleText = user
+    ? PORTAL_SUBTITLES[user.role] || "Sri Lanka Vehicle Registry"
+    : "Sri Lanka Vehicle Registry";
+  const brandSub = createEl("span", "navbar-brand-sub", subtitleText);
   brandTitle.appendChild(brandSub);
   brand.appendChild(brandTitle);
   inner.appendChild(brand);
@@ -106,12 +128,14 @@ export function renderNavbar(user = null) {
   // Logged-in user info badge and Sign Out button
   if (user) {
     const userBox = createEl("div", "navbar-user");
+    const userMeta = createEl("div", "navbar-user-meta");
     const userName = createEl(
       "span",
       "navbar-user-name",
       user.full_name || user.email || "User"
     );
     const roleBadge = createBadge(formatRole(user.role), "info");
+    userMeta.append(userName, roleBadge);
 
     const signOutBtn = createEl("button", "btn btn-sm btn-outline-light", "Sign Out");
     signOutBtn.type = "button";
@@ -121,7 +145,7 @@ export function renderNavbar(user = null) {
       window.location.href = "login.html";
     });
 
-    userBox.append(userName, roleBadge, signOutBtn);
+    userBox.append(userMeta, signOutBtn);
     linksWrap.appendChild(userBox);
   }
 
