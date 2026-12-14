@@ -185,7 +185,7 @@ function bindEvents() {
   if (dom.searchForm) {
     dom.searchForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      // Vehicle lookup will be implemented in PART 05
+      handleVehicleSearch();
     });
   }
 
@@ -193,6 +193,10 @@ function bindEvents() {
     dom.btnClearSearch.addEventListener("click", () => {
       if (dom.searchPlateInput) dom.searchPlateInput.value = "";
       clearAlert(dom.searchError);
+      state.currentVehicle = null;
+      if (dom.vehicleDetailsSection) dom.vehicleDetailsSection.classList.add("hidden");
+      if (dom.vehicleHistorySection) dom.vehicleHistorySection.classList.add("hidden");
+      if (dom.accidentFormSection) dom.accidentFormSection.classList.add("hidden");
     });
   }
 
@@ -217,12 +221,84 @@ function bindEvents() {
 }
 
 /**
+ * Hook for PART 06: loads full vehicle details by ID.
+ * @param {string} vehicleId
+ */
+async function onVehicleFound(vehicleId) {
+  // Full vehicle details (GET /vehicles/{id}) will be implemented in PART 06
+  void vehicleId;
+}
+
+/**
+ * Handles vehicle registration number search via GET /vehicles/lookup.
+ */
+async function handleVehicleSearch() {
+  if (state.isSearching) return;
+
+  clearAlert(dom.searchError);
+  const rawPlate = dom.searchPlateInput ? dom.searchPlateInput.value : "";
+  const plate = cleanPlate(rawPlate);
+
+  if (!plate) {
+    showAlert(dom.searchError, "Please enter a vehicle registration number.", "error");
+    return;
+  }
+
+  if (plate.length > 20) {
+    showAlert(dom.searchError, "Registration number must be 20 characters or fewer.", "error");
+    return;
+  }
+
+  state.isSearching = true;
+  if (dom.searchLoading) dom.searchLoading.classList.remove("hidden");
+  setButtonLoading(dom.btnSearchVehicle, true, "Searching...");
+
+  try {
+    const vehicle = await apiClient.get(
+      `/vehicles/lookup?plate_number=${encodeURIComponent(plate)}`,
+      { auth: false }
+    );
+
+    state.currentVehicle = vehicle;
+    showToast(`Vehicle found: ${vehicle.plate_number || plate}`, "success");
+
+    if (vehicle && vehicle.id) {
+      await onVehicleFound(vehicle.id);
+    }
+  } catch (err) {
+    state.currentVehicle = null;
+    if (err instanceof ApiError && err.status === 404) {
+      showAlert(dom.searchError, `No vehicle found with plate "${plate}".`, "error");
+    } else {
+      showAlert(dom.searchError, getErrorMessage(err, "Failed to look up vehicle."), "error");
+    }
+  } finally {
+    state.isSearching = false;
+    if (dom.searchLoading) dom.searchLoading.classList.add("hidden");
+    setButtonLoading(dom.btnSearchVehicle, false);
+  }
+}
+
+/**
  * Initializes the Police Dashboard page.
  */
 async function init() {
   cacheDom();
   bindEvents();
-  // Auth & role protection will be wired in PART 04
+
+  try {
+    const user = await requireAuth(["police_officer"]);
+    if (!user) return;
+
+    state.currentUser = user;
+    renderNavbar(user);
+  } catch (err) {
+    showAlert(
+      dom.alertBanner,
+      getErrorMessage(err, "Unable to verify your session. Please try again."),
+      "error"
+    );
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);
