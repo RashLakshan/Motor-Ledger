@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DMT Admin Portal — Moter-Ledger</title>
+
+  <!-- Shared 3-Layer Custom CSS System -->
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <!-- Dynamic Role-Aware Navigation Bar (Mounted by js/core/ui.js) -->
+  <header id="navbar-root"></header>
+
+  <!-- Main DMT Admin Workspace -->
+  <main class="container">
+    <!-- Page Header -->
+    <section class="page-header">
+      <div>
+        <h1>DMT Administrator Portal</h1>
+        <p class="page-subtitle">
+          Manage official institutions, invite authorized staff &amp; vehicle owners,
+          and oversee national vehicle registrations and ownership transfers.
+        </p>
+      </div>
+      <div class="flex-gap">
+        <button type="button" id="btn-refresh-all" class="btn btn-secondary">
+          Refresh Data
+        </button>
+      </div>
+    </section>
+
+    <!-- High-Level Registry Summary Cards -->
+    <section class="grid-3 mb-4" aria-label="Registry Statistics">
+      <div class="stat-card">
+        <div class="stat-label">Registered Organizations</div>
+        <div class="stat-value" id="stat-org-count">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">System Users</div>
+        <div class="stat-value" id="stat-user-count">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Registered Vehicles</div>
+        <div class="stat-value" id="stat-vehicle-count">—</div>
+      </div>
+    </section>
+
+    <!-- Admin Section Tabs Navigation -->
+    <nav class="tabs-nav" role="tablist" aria-label="DMT Admin Sections">
+      <button
+        type="button"
+        class="tab-btn active"
+        role="tab"
+        aria-selected="true"
+        data-tab="organizations"
+      >
+        1. Organizations
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        data-tab="users"
+      >
+        2. Users &amp; Invites
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        data-tab="vehicles"
+      >
+        3. Vehicles &amp; Transfers
+      </button>
+    </nav>
+
+    <!-- ====================================================================
+         TAB 1: ORGANIZATIONS MANAGEMENT
+         Endpoints: GET/POST /organizations, PATCH /organizations/{org_id}
+         ==================================================================== -->
+    <section id="tab-panel-organizations" class="tab-panel" role="tabpanel">
+      <!-- Create Organization Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Create Official Organization</h2>
+          <span class="badge badge-info">DMT Only</span>
+        </div>
+
+        <div id="org-form-alert" class="alert hidden" role="alert"></div>
+
+        <form id="create-org-form">
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="org-name">Organization Name *</label>
+              <input
+                type="text"
+                id="org-name"
+                name="name"
+                class="form-control"
+                maxlength="150"
+                placeholder="e.g., Colombo Traffic Police Division"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-type">Organization Type *</label>
+              <select id="org-type" name="org_type" class="form-select" required>
+                <option value="">Select type...</option>
+                <option value="dmt">DMT</option>
+                <option value="police">Police</option>
+                <option value="insurance">Insurance</option>
+                <option value="service">Service Center</option>
+                <option value="inspection">Inspection Center</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-reg-no">Registration Number *</label>
+              <input
+                type="text"
+                id="org-reg-no"
+                name="registration_no"
+                class="form-control"
+                maxlength="100"
+                placeholder="e.g., POL-COL-001"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-create-org" class="btn btn-primary">
+              Create Organization
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Organizations List & Filters Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Registered Organizations</h2>
+          <span id="org-count-label" class="text-sm text-muted">Loading...</span>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="org-search-input"
+            class="form-control"
+            placeholder="Search by name or registration no..."
+          />
+          <select id="org-filter-type" class="form-select" aria-label="Filter by organization type">
+            <option value="">All Types</option>
+            <option value="dmt">DMT</option>
+            <option value="police">Police</option>
+            <option value="insurance">Insurance</option>
+            <option value="service">Service Center</option>
+            <option value="inspection">Inspection Center</option>
+          </select>
+          <select id="org-filter-status" class="form-select" aria-label="Filter by active status">
+            <option value="">All Statuses</option>
+            <option value="true">Active Only</option>
+            <option value="false">Inactive Only</option>
+          </select>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Organization Name</th>
+                <th>Type</th>
+                <th>Registration No</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="organizations-tbody">
+              <tr>
+                <td colspan="6" class="empty-state">Loading organizations...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 2: USERS & INVITES MANAGEMENT
+         Endpoints:
+           - POST /dmt/users/invite-owner ({ email })
+           - POST /organizations/{org_id}/users/invite ({ email })
+           - GET /dmt/users?role=&organization_id=&is_active=
+           - PATCH /dmt/users/{user_id}/status ({ is_active })
+         ==================================================================== -->
+    <section id="tab-panel-users" class="tab-panel hidden" role="tabpanel">
+      <!-- Invite User Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Invite Vehicle Owner or Institutional Staff</h2>
+          <span class="badge badge-info">Email Invite</span>
+        </div>
+
+        <div id="invite-form-alert" class="alert hidden" role="alert"></div>
+
+        <form id="invite-user-form">
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="invite-role">Target Role *</label>
+              <select id="invite-role" name="role" class="form-select" required>
+                <option value="">Select role...</option>
+                <option value="vehicle_owner">Vehicle Owner</option>
+                <option value="police_officer">Police Officer</option>
+                <option value="insurance_provider">Insurance Provider</option>
+                <option value="service_provider">Service Provider</option>
+                <option value="inspection_provider">Inspection Provider</option>
+              </select>
+            </div>
+
+            <!-- Hidden automatically when "Vehicle Owner" is selected -->
+            <div class="form-group hidden" id="invite-org-group">
+              <label class="form-label" for="invite-org-select">Organization *</label>
+              <select id="invite-org-select" name="organization_id" class="form-select">
+                <option value="">Select active organization...</option>
+              </select>
+              <span class="form-hint">
+                Filtered to active organizations matching the selected role.
+              </span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="invite-email">Email Address *</label>
+              <input
+                type="email"
+                id="invite-email"
+                name="email"
+                class="form-control"
+                maxlength="255"
+                placeholder="user@institution.lk"
+                required
+              />
+              <span class="form-hint">
+                Invitee sets their password via email link and completes NIC/contact on first login.
+              </span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-send-invite" class="btn btn-primary">
+              Send Invitation Email
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Users List & Filters Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>System Users</h2>
+          <span id="user-count-label" class="text-sm text-muted">Loading...</span>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="user-search-input"
+            class="form-control"
+            placeholder="Search by name, email, or NIC..."
+          />
+          <select id="user-filter-role" class="form-select" aria-label="Filter by role">
+            <option value="">All Roles</option>
+            <option value="dmt_admin">DMT Admin</option>
+            <option value="vehicle_owner">Vehicle Owner</option>
+            <option value="public_user">Public User</option>
+            <option value="police_officer">Police Officer</option>
+            <option value="insurance_provider">Insurance Provider</option>
+            <option value="service_provider">Service Provider</option>
+            <option value="inspection_provider">Inspection Provider</option>
+          </select>
+          <select id="user-filter-org" class="form-select" aria-label="Filter by organization">
+            <option value="">All Organizations</option>
+          </select>
+          <select id="user-filter-status" class="form-select" aria-label="Filter by status">
+            <option value="">All Statuses</option>
+            <option value="true">Active Only</option>
+            <option value="false">Inactive Only</option>
+          </select>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Organization</th>
+                <th>NIC / Phone</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody">
+              <tr>
+                <td colspan="7" class="empty-state">Loading users...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 3: VEHICLES & OWNERSHIP TRANSFERS
+         Endpoints:
+           - GET /vehicles?vehicle_type=&reg_status=
+           - POST /vehicles
+           - PATCH /vehicles/{id} ({ reg_status })
+           - POST /vehicles/{id}/transfer-ownership ({ new_owner_nic, transfer_date? })
+         ==================================================================== -->
+    <section id="tab-panel-vehicles" class="tab-panel hidden" role="tabpanel">
+      <!-- Register Vehicle Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Register New Vehicle</h2>
+          <span class="badge badge-info">Digital Vehicle ID</span>
+        </div>
+
+        <div id="vehicle-form-alert" class="alert hidden" role="alert"></div>
+
+        <form id="register-vehicle-form">
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="veh-plate">Plate Number *</label>
+              <input
+                type="text"
+                id="veh-plate"
+                name="plate_number"
+                class="form-control"
+                maxlength="20"
+                placeholder="e.g., WP CAB-4821"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-vin">VIN / Chassis Number *</label>
+              <input
+                type="text"
+                id="veh-vin"
+                name="vin_chassis"
+                class="form-control"
+                maxlength="50"
+                placeholder="Unique chassis number"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-engine">Engine Number *</label>
+              <input
+                type="text"
+                id="veh-engine"
+                name="engine_no"
+                class="form-control"
+                maxlength="50"
+                placeholder="Unique engine number"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-type">Vehicle Type *</label>
+              <select id="veh-type" name="vehicle_type" class="form-select" required>
+                <option value="">Select vehicle type...</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="car">Car</option>
+                <option value="three_wheeler">Three Wheeler</option>
+                <option value="van">Van</option>
+                <option value="truck">Truck</option>
+                <option value="bus">Bus</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-make">Make *</label>
+              <input
+                type="text"
+                id="veh-make"
+                name="make"
+                class="form-control"
+                maxlength="50"
+                placeholder="e.g., Toyota"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-model">Model *</label>
+              <input
+                type="text"
+                id="veh-model"
+                name="model"
+                class="form-control"
+                maxlength="50"
+                placeholder="e.g., Aqua"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-year">Manufacture Year *</label>
+              <input
+                type="number"
+                id="veh-year"
+                name="year"
+                class="form-control"
+                min="1900"
+                max="2100"
+                placeholder="e.g., 2022"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-color">Color *</label>
+              <input
+                type="text"
+                id="veh-color"
+                name="color"
+                class="form-control"
+                maxlength="30"
+                placeholder="e.g., Pearl White"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-fuel">Fuel Type</label>
+              <select id="veh-fuel" name="fuel_type" class="form-select">
+                <option value="">Optional...</option>
+                <option value="petrol">Petrol</option>
+                <option value="diesel">Diesel</option>
+                <option value="electric">Electric</option>
+                <option value="hybrid">Hybrid</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="veh-owner-nic">Initial Owner NIC *</label>
+              <input
+                type="text"
+                id="veh-owner-nic"
+                name="owner_nic"
+                class="form-control"
+                maxlength="20"
+                placeholder="e.g., 199725801234"
+                required
+              />
+              <span class="form-hint">
+                Must match a registered user's NIC in the system.
+              </span>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-register-vehicle" class="btn btn-primary">
+              Register Vehicle
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Vehicles Directory & Actions Card -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Registered Vehicles Directory</h2>
+          <span id="vehicle-count-label" class="text-sm text-muted">Loading...</span>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="vehicle-search-input"
+            class="form-control"
+            placeholder="Search by plate, make, model, or VIN..."
+          />
+          <select id="vehicle-filter-type" class="form-select" aria-label="Filter by vehicle type">
+            <option value="">All Vehicle Types</option>
+            <option value="motorcycle">Motorcycle</option>
+            <option value="car">Car</option>
+            <option value="three_wheeler">Three Wheeler</option>
+            <option value="van">Van</option>
+            <option value="truck">Truck</option>
+            <option value="bus">Bus</option>
+            <option value="other">Other</option>
+          </select>
+          <select id="vehicle-filter-status" class="form-select" aria-label="Filter by registration status">
+            <option value="">All Registration Statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Plate Number</th>
+                <th>Vehicle</th>
+                <th>Type / Fuel</th>
+                <th>VIN / Engine</th>
+                <th>Registration Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="vehicles-tbody">
+              <tr>
+                <td colspan="6" class="empty-state">Loading vehicles...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================
+       MODAL: EDIT ORGANIZATION NAME
+       Endpoint: PATCH /organizations/{org_id}
+       ==================================================================== -->
+  <div id="edit-org-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-org-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="edit-org-modal-title">Edit Organization Name</h3>
+        <button type="button" class="modal-close" data-close-modal="edit-org-modal" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <div id="edit-org-alert" class="alert hidden" role="alert"></div>
+
+      <form id="edit-org-form">
+        <input type="hidden" id="edit-org-id" />
+        <div class="form-group">
+          <label class="form-label" for="edit-org-name">Organization Name *</label>
+          <input
+            type="text"
+            id="edit-org-name"
+            class="form-control"
+            maxlength="150"
+            required
+          />
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="edit-org-modal">
+            Cancel
+          </button>
+          <button type="submit" id="btn-save-org-name" class="btn btn-primary">
+            Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       MODAL: TRANSFER VEHICLE OWNERSHIP
+       Endpoint: POST /vehicles/{id}/transfer-ownership
+       ==================================================================== -->
+  <div id="transfer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="transfer-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="transfer-modal-title">Transfer Vehicle Ownership</h3>
+        <button type="button" class="modal-close" data-close-modal="transfer-modal" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <p class="text-sm text-muted mb-4">
+        Vehicle: <strong id="transfer-vehicle-label" class="text-mono">—</strong>
+      </p>
+
+      <div id="transfer-form-alert" class="alert hidden" role="alert"></div>
+
+      <form id="transfer-ownership-form">
+        <input type="hidden" id="transfer-vehicle-id" />
+
+        <div class="form-group mb-4">
+          <label class="form-label" for="transfer-new-nic">New Owner NIC *</label>
+          <input
+            type="text"
+            id="transfer-new-nic"
+            name="new_owner_nic"
+            class="form-control"
+            maxlength="20"
+            placeholder="Enter registered new owner's NIC"
+            required
+          />
+          <span class="form-hint">
+            Closes the current ownership record and expires pending access requests for the previous owner.
+          </span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="transfer-date">Transfer Date (Optional)</label>
+          <input
+            type="date"
+            id="transfer-date"
+            name="transfer_date"
+            class="form-control"
+          />
+          <span class="form-hint">
+            Leave blank to default to today's date on the server.
+          </span>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="transfer-modal">
+            Cancel
+          </button>
+          <button type="submit" id="btn-confirm-transfer" class="btn btn-primary">
+            Confirm Transfer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Shared Footer -->
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Moter-Ledger — Sri Lanka Vehicle Registration &amp; History System</span>
+      <span>Department of Motor Traffic (DMT) Administration</span>
+    </div>
+  </footer>
+
+  <!-- Dedicated Page Controller (ES Module) -->
+  <script type="module" src="js/pages/dmtDashboard.js"></script>
+</body>
+</html>
