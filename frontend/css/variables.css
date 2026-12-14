@@ -1,0 +1,66 @@
+/* ==========================================================================
+   Moter-Ledger Design Tokens (CSS Custom Properties)
+   Shared across all 14 pages for consistent branding and status colors.
+   ========================================================================== */
+
+:root {
+  /* Brand Colors */
+  --color-navy-900: #0c233c;
+  --color-navy-800: #133152;
+  --color-primary: #0e7490;
+  --color-primary-hover: #0b5d73;
+  --color-primary-soft: #e0f2fe;
+
+  /* Neutral Surfaces & Text */
+  --color-bg: #f4f7fa;
+  --color-surface: #ffffff;
+  --color-border: #dce4ec;
+  --color-border-strong: #c2cedb;
+  --color-text-main: #0f172a;
+  --color-text-muted: #52637a;
+  --color-text-inverse: #ffffff;
+
+  /* Semantic Status Colors */
+  --color-success: #15803d;
+  --color-success-bg: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-bg: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fee2e2;
+  --color-info: #0369a1;
+  --color-info-bg: #e0f2fe;
+
+  /* Typography */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Consolas", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+
+  --shadow-sm: 0 1px 3px rgba(12, 35, 60, 0.08);
+  --shadow-md: 0 6px 20px rgba(12, 35, 60, 0.1);
+  --shadow-lg: 0 16px 36px rgba(12, 35, 60, 0.18);
+
+  /* Layout */
+  --container-max: 1200px;
+  --navbar-height: 64px;
+  --transition-fast: 150ms ease;
+}

@@ -114,7 +114,6 @@ docker-compose.override.yml
 
 coverage.xml
 coverage.json
-.pytest_cache/
 
 # =========================
 # Secrets / Certificates
@@ -136,3 +135,11 @@ coverage.json
 
 .local/
 .localenv/
+
+# =========================
+# Frontend Configuration
+# =========================
+
+frontend/js/config.js
+!frontend/js/config.example.js
+node_modules/
