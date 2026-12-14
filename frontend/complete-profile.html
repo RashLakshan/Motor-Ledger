@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Complete your profile — Moter-Ledger</title>
+  <link rel="stylesheet" href="./css/variables.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main id="main-content" class="container">
+    <div class="auth-page">
+      <article class="card auth-card-wide" aria-labelledby="complete-profile-heading">
+        <header class="auth-card-header">
+          <div class="step-progress-meta">
+            <span>Final step: complete your profile</span>
+            <span class="text-mono tabular-nums">Step 2 of 2</span>
+          </div>
+          <div class="step-progress-track" aria-hidden="true">
+            <div class="step-progress-fill is-full"></div>
+          </div>
+          <div class="flex-between mt-2">
+            <div>
+              <h1 id="complete-profile-heading">Identity &amp; contact details</h1>
+              <p class="page-subtitle">
+                Complete your Moter-Ledger profile to continue to your assigned portal.
+              </p>
+            </div>
+            <button type="button" id="onboarding-signout-btn" class="btn btn-secondary btn-sm">
+              Sign out
+            </button>
+          </div>
+        </header>
+
+        <div id="complete-profile-state" class="hidden"></div>
+        <div id="complete-profile-alert" class="alert alert-error hidden"></div>
+
+        <form id="complete-profile-form" class="auth-stack" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="full_name">
+              Full name <span class="form-required">*</span>
+            </label>
+            <input
+              type="text"
+              id="full_name"
+              name="full_name"
+              class="form-control"
+              placeholder="e.g. Nimal Perera"
+              autocomplete="name"
+              maxlength="150"
+              required
+            />
+            <p id="full_name-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label" for="phone">
+                Phone number <span class="form-required">*</span>
+              </label>
+              <input
+                type="tel"
+                id="phone"
+                name="phone"
+                class="form-control"
+                placeholder="+94 77 412 8890"
+                autocomplete="tel"
+                maxlength="20"
+                required
+              />
+              <p id="phone-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="nic">
+                NIC (National Identity Card) <span class="form-required">*</span>
+              </label>
+              <input
+                type="text"
+                id="nic"
+                name="nic"
+                class="form-control text-mono"
+                placeholder="199214502831 or 921450283V"
+                maxlength="20"
+                required
+              />
+              <p class="form-hint">
+                Used to match registered vehicles. Enter 9 digits + V/X or 12 digits.
+              </p>
+              <p id="nic-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="address">
+              Residential address <span class="form-required">*</span>
+            </label>
+            <textarea
+              id="address"
+              name="address"
+              class="form-control"
+              rows="3"
+              placeholder="No. 42, Ward Place, Colombo 07"
+              autocomplete="street-address"
+              required
+            ></textarea>
+            <p id="address-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="auth-callout">
+            Your application role and organization (if invited) are verified automatically from your account credentials.
+          </div>
+
+          <button type="submit" id="complete-profile-submit-btn" class="btn btn-primary auth-btn-full">
+            Save and continue
+          </button>
+        </form>
+      </article>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+  <script type="module" src="./js/pages/completeProfile.js"></script>
+</body>
+</html>

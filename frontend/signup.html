@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Citizen sign up — Moter-Ledger</title>
+  <link rel="stylesheet" href="./css/variables.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main id="main-content" class="container">
+    <div class="auth-page">
+      <article class="card auth-card-narrow" aria-labelledby="signup-heading">
+        <header class="auth-card-header">
+          <h1 id="signup-heading">Create a citizen account</h1>
+          <p class="page-subtitle">
+            Register as a public user to request 24-hour vehicle history access.
+          </p>
+        </header>
+
+        <div class="alert alert-info" role="note">
+          <span class="alert-text">
+            Owner and institutional accounts are set up by DMT, not self-registered.
+          </span>
+        </div>
+
+        <div id="signup-alert" class="alert alert-error hidden"></div>
+        <div id="signup-confirmation-state" class="hidden"></div>
+
+        <form id="signup-form" class="auth-stack" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="email">
+              Email address <span class="form-required">*</span>
+            </label>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              class="form-control"
+              placeholder="citizen@example.com"
+              autocomplete="email"
+              required
+            />
+            <p id="email-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="password">
+              Password <span class="form-required">*</span>
+            </label>
+            <div class="password-input-wrap">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                class="form-control"
+                placeholder="Minimum 8 characters"
+                autocomplete="new-password"
+                minlength="8"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-password-btn"
+                class="password-toggle-btn"
+                aria-label="Show password"
+                aria-pressed="false"
+              ></button>
+            </div>
+            <p class="form-hint">
+              Use at least 8 characters. You will add your name, phone, NIC, and address in the next step.
+            </p>
+            <p id="password-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <button type="submit" id="signup-submit-btn" class="btn btn-primary auth-btn-full">
+            Create citizen account
+          </button>
+        </form>
+
+        <p class="auth-footer-link">
+          Already have an account? <a id="login-link" href="login.html">Sign in</a>
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+  <script type="module" src="./js/pages/signup.js"></script>
+</body>
+</html>

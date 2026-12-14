@@ -143,3 +143,5 @@ coverage.json
 frontend/js/config.js
 !frontend/js/config.example.js
 node_modules/
+
+agent doc/
