@@ -84,7 +84,7 @@ test("owner page role guard uses the backend vehicle_owner profile before owner 
   assert.match(document.getElementById("access-state").textContent, /Access denied/);
 });
 
-test("owner queue uses authenticated owner endpoints and displays joined plate and requester ID read-only", async () => {
+test("owner queue uses authenticated owner endpoints and displays joined plate and requester ID read-only for expired requests", async () => {
   const { document } = installDomMock("/owner-dashboard.html");
   mountPage(document);
   const paths = [];
@@ -137,6 +137,7 @@ test("owner queue uses authenticated owner endpoints and displays joined plate a
   assert.match(requestText, /Expired/);
   assert.doesNotMatch(requestText, /sensitive-vin|sensitive-engine/);
   assert.match(document.getElementById("refresh-status").textContent, /Sri Lanka time/);
+  // Expired requests must not show approve/reject actions
   assert.equal(document.getElementById("requests-state").querySelectorAll("button").length, 0);
   assert.equal(effectiveRequestStatus(incomingRequest, new Date("2026-12-15T00:00:00Z")), "expired");
   assert.equal(effectiveRequestStatus({ ...incomingRequest, status: "approved", expires_at: "2000-01-01T00:00:00Z" }), "expired");
@@ -167,14 +168,69 @@ test("403 is rendered as forbidden rather than an empty vehicle or request list"
   assert.equal(document.getElementById("vehicles-state").querySelector(".state-box-empty"), null);
 });
 
-test("owner dashboard contains no decision form or direct Supabase table access", () => {
+test("owner dashboard uses API decisions (no direct Supabase table access) and exposes approve/reject for pending requests", () => {
   const html = fs.readFileSync(new URL("../owner-dashboard.html", import.meta.url), "utf8");
   const js = fs.readFileSync(new URL("../js/pages/ownerDashboard.js", import.meta.url), "utf8");
-  assert.doesNotMatch(html, /approve|reject/i);
   assert.doesNotMatch(js, /\.from\s*\(/);
-  assert.doesNotMatch(js, /\.patch\s*\(/i);
   assert.match(js, /apiClient/);
   assert.match(js, /requireAuth/);
+  assert.match(js, /\/access-requests\//);
+  assert.match(js, /decision/);
+  assert.match(html, /approve or reject/i);
+});
+
+test("pending incoming request renders approve/reject actions and PATCHes decision then refreshes", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  const originalConfirm = window.confirm;
+  window.confirm = () => true;
+  const calls = [];
+  let incoming = [{
+    id: "request-2",
+    vehicle_id: "vehicle-1",
+    requester_id: "requester-account-uuid",
+    owner_id: "owner-1",
+    status: "pending",
+    expires_at: "2099-01-01T00:00:00Z",
+    created_at: "2026-12-14T10:00:00Z",
+  }];
+  const vehicle = { id: "vehicle-1", plate_number: "WP CAB-4821", make: "Toyota", model: "Aqua", year: 2021, reg_status: "active" };
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        calls.push(["GET", path]);
+        if (path === "/vehicles/my-vehicles") return [vehicle];
+        if (path === "/access-requests/incoming") return incoming;
+        throw new Error("Unexpected request");
+      },
+      patch: async (path, body) => {
+        calls.push(["PATCH", path, body]);
+        incoming = [{ ...incoming[0], status: "approved" }];
+        return { ...incoming[0] };
+      },
+    },
+    ...createUi(document),
+  });
+
+  await controller.initialize();
+  const buttons = Array.from(document.getElementById("requests-state").querySelectorAll("button"));
+  const approveBtn = buttons.find((b) => b.textContent === "Approve");
+  const rejectBtn = buttons.find((b) => b.textContent === "Reject");
+  assert.ok(approveBtn);
+  assert.ok(rejectBtn);
+
+  approveBtn.dispatchEvent({ type: "click", preventDefault() {}, target: approveBtn, currentTarget: approveBtn });
+  // allow async handler to settle
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.deepEqual(calls.filter((c) => c[0] === "PATCH"), [["PATCH", "/access-requests/request-2", { decision: "approve" }]]);
+  // refreshed after action
+  const getCalls = calls.filter((c) => c[0] === "GET").map((c) => c[1]);
+  assert.ok(getCalls.filter((p) => p === "/access-requests/incoming").length >= 2);
+  window.confirm = originalConfirm;
 });
 
 test("owner errors distinguish session, forbidden, missing, conflict, validation, server, and network states safely", () => {

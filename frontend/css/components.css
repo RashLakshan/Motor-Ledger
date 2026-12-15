@@ -1040,3 +1040,53 @@ textarea.form-control {
     padding: var(--space-4);
   }
 }
+
+/* Vehicle details / simple detail grid (Phase 1) */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+}
+.detail-item { min-width: 0; }
+.detail-label {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: var(--space-1);
+}
+.detail-value { font-weight: 500; overflow-wrap: anywhere; }
+.badge-row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+
+/* Modal (used by service dashboard) */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-4); z-index: 1000;
+}
+.modal-backdrop.hidden { display: none; }
+.modal {
+  width: min(100%, 640px); max-height: calc(100vh - 2rem); overflow: auto;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.modal-header, .modal-footer { padding: var(--space-4) var(--space-5); }
+.modal-header {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.modal-body { padding: var(--space-5); }
+.modal-footer {
+  display: flex; justify-content: flex-end; gap: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.btn-icon-only {
+  background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  width: 2.25rem; height: 2.25rem; cursor: pointer; color: var(--color-text-main);
+}
+.btn-icon-only:hover { background: var(--color-bg); }
+.form-inline { display: flex; gap: var(--space-3); align-items: flex-start; flex-wrap: wrap; }
+
+.mt-2 { margin-top: var(--space-2); }
+.mt-3 { margin-top: var(--space-3); }
+.mt-4 { margin-top: var(--space-4); }

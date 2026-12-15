@@ -13,6 +13,8 @@ import {
   renderNavbar,
   renderPageHeader,
   renderStateBox,
+  setButtonLoading,
+  showToast,
 } from "../core/ui.js";
 
 const REFRESH_INTERVAL_MS = 60_000;
@@ -146,7 +148,7 @@ function vehicleRows(vehicles) {
   }));
 }
 
-function requestRows(requests, vehicles, now = new Date()) {
+function requestRows(requests, vehicles, now = new Date(), onRespond = null) {
   const vehiclesById = new Map(vehicles.map((vehicle) => [String(vehicle.id), vehicle]));
   return requests.map((request) => {
     const vehicle = vehiclesById.get(String(request.vehicle_id));
@@ -157,12 +159,37 @@ function requestRows(requests, vehicles, now = new Date()) {
       ? `${expiry} (${formatRemainingTime(request.expires_at, now)})`
       : expiry;
 
+    let action = "?";
+    if (status === "pending" && typeof onRespond === "function") {
+      const wrap = document.createElement("div");
+      wrap.className = "table-actions";
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "btn btn-primary btn-sm";
+      approve.textContent = "Approve";
+      approve.addEventListener("click", () => onRespond(request, "approve", approve, reject));
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "btn btn-danger btn-sm";
+      reject.textContent = "Reject";
+      reject.addEventListener("click", () => onRespond(request, "reject", reject, approve));
+      wrap.append(approve, reject);
+      action = wrap;
+    } else if (status === "approved") {
+      action = "Access granted";
+    } else if (status === "rejected") {
+      action = "Rejected";
+    } else if (status === "expired") {
+      action = "Expired";
+    }
+
     return {
       plate: vehicle?.plate_number || "Vehicle plate unavailable",
       requester: request.requester_id ? `Requester ID: ${request.requester_id}` : "Requester ID unavailable",
       created: formatDateTimeSL(request.created_at),
       status: createStatusBadge(status),
       expiry: `${expiryType}: ${expiryDetail}`,
+      action,
     };
   });
 }
@@ -222,6 +249,24 @@ export function createOwnerDashboardController(deps = {}) {
     setCount("vehicle-count", vehicles.length);
   }
 
+  async function handleRequestDecision(request, decision, clickedBtn, otherBtn) {
+    const label = decision === "approve" ? "approve" : "reject";
+    const ok = window.confirm(`Are you sure you want to ${label} this access request?${decision === "approve" ? " Approval grants 24-hour history access." : ""}`);
+    if (!ok) return;
+    setButtonLoading(clickedBtn, true, label === "approve" ? "Approving..." : "Rejecting...");
+    if (otherBtn) otherBtn.disabled = true;
+    try {
+      await client.patch(`/access-requests/${request.id}`, { decision });
+      showToast(decision === "approve" ? "Access request approved (24-hour access granted)." : "Access request rejected.", "success");
+      await refresh();
+    } catch (error) {
+      const content = errorPresentation(error);
+      showToast(content.message || "Could not update the request.", "error");
+      setButtonLoading(clickedBtn, false);
+      if (otherBtn) otherBtn.disabled = false;
+    }
+  }
+
   function renderRequests() {
     const target = el("requests-state");
     if (!target || !requestsLoaded) return;
@@ -236,7 +281,7 @@ export function createOwnerDashboardController(deps = {}) {
       return;
     }
     const now = new Date();
-    const rows = requestRows(requests, vehicles, now);
+    const rows = requestRows(requests, vehicles, now, handleRequestDecision);
     renderTable(target, {
       caption: "Incoming history access requests",
       columns: [
@@ -245,6 +290,7 @@ export function createOwnerDashboardController(deps = {}) {
         { key: "created", label: "Requested" },
         { key: "status", label: "Status" },
         { key: "expiry", label: "Expiry" },
+        { key: "action", label: "Action" },
       ],
       rows,
     });

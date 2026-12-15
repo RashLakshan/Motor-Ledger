@@ -1,0 +1,94 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="View vehicle details and request or review vehicle history access.">
+    <title>Vehicle details | Moter-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="page-header"></div>
+      <div id="page-state" aria-live="polite"></div>
+
+      <section class="card mb-4" aria-labelledby="vehicle-summary-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="vehicle-summary-heading">Vehicle summary</h2>
+            <p class="text-sm text-muted">Public registration summary. Private history requires owner approval.</p>
+          </div>
+        </div>
+        <div id="vehicle-summary" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="access-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="access-heading">History access request</h2>
+            <p class="text-sm text-muted">Request access to view full vehicle history. The current owner must approve. Approved access lasts 24 hours; pending requests expire after 7 days.</p>
+          </div>
+          <div id="access-actions"></div>
+        </div>
+        <div id="access-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="ownership-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="ownership-heading">Ownership history</h2>
+            <p class="text-sm text-muted">Visible to the current owner, DMT admin, police, or an approved requester.</p>
+          </div>
+        </div>
+        <div id="ownership-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="accidents-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="accidents-heading">Accident records</h2>
+            <p class="text-sm text-muted">Available when you have permission to view this vehicle's history.</p>
+          </div>
+        </div>
+        <div id="accidents-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="insurance-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="insurance-heading">Insurance records</h2>
+            <p class="text-sm text-muted">Available when you have permission to view this vehicle's history.</p>
+          </div>
+        </div>
+        <div id="insurance-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="services-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="services-heading">Service records</h2>
+            <p class="text-sm text-muted">Available when you have permission to view this vehicle's history.</p>
+          </div>
+        </div>
+        <div id="services-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="inspections-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="inspections-heading">Inspection records</h2>
+            <p class="text-sm text-muted">Available when you have permission to view this vehicle's history.</p>
+          </div>
+        </div>
+        <div id="inspections-state" aria-live="polite"></div>
+      </section>
+
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
+    </main>
+    <div id="footer-root"></div>
+    <script type="module" src="./js/pages/vehicleDetails.js"></script>
+  </body>
+</html>

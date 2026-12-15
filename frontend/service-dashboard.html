@@ -1,0 +1,123 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Service provider dashboard for managing vehicle service records.">
+    <title>Service dashboard | Moter-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="page-header"></div>
+      <div id="page-state" aria-live="polite"></div>
+
+      <section class="card mb-4" aria-labelledby="create-record-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="create-record-heading">Create service record</h2>
+            <p class="text-sm text-muted">Record a service for a vehicle using its vehicle ID.</p>
+          </div>
+        </div>
+        <form id="create-record-form" novalidate>
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label" for="vehicle-id">Vehicle ID <span class="required">*</span></label>
+              <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" required placeholder="Vehicle UUID">
+              <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="service-date">Service date <span class="required">*</span></label>
+              <input id="service-date" name="service_date" class="form-control" type="date" required>
+              <p id="service-date-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="mileage">Mileage (km)</label>
+              <input id="mileage" name="mileage" class="form-control" type="number" min="0" step="1" inputmode="numeric" placeholder="Optional">
+              <p id="mileage-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="description">Description <span class="required">*</span></label>
+            <textarea id="description" name="description" class="form-control" rows="3" required placeholder="Describe the service performed"></textarea>
+            <p id="description-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+          <div id="create-form-alert" class="hidden" aria-live="polite"></div>
+          <div class="form-actions">
+            <button id="create-submit-btn" class="btn btn-primary" type="submit">Create record</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="my-records-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="my-records-heading">My service records</h2>
+            <p class="text-sm text-muted">Records created by your account.</p>
+          </div>
+          <button id="refresh-my-records" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="my-records-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="vehicle-records-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="vehicle-records-heading">Vehicle service records</h2>
+            <p class="text-sm text-muted">View service records for a specific vehicle (permission required).</p>
+          </div>
+        </div>
+        <form id="vehicle-lookup-form" class="form-inline" novalidate>
+          <div class="form-group" style="flex:1; min-width:240px;">
+            <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
+            <input id="lookup-vehicle-id" class="form-control" type="text" placeholder="Vehicle UUID">
+            <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+          <div class="form-actions" style="margin-top:0; align-self:flex-end;">
+            <button id="lookup-submit-btn" class="btn btn-secondary" type="submit">Load records</button>
+          </div>
+        </form>
+        <div id="vehicle-records-state" class="mt-3" aria-live="polite"></div>
+      </section>
+
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
+    </main>
+    <div id="footer-root"></div>
+
+    <div id="edit-record-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-record-title">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="edit-record-title" class="modal-title">Edit service record</h2>
+          <button type="button" class="btn-icon-only" id="edit-modal-close" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <form id="edit-record-form" novalidate>
+          <div class="modal-body">
+            <input id="edit-record-id" type="hidden">
+            <div class="form-group">
+              <label class="form-label" for="edit-service-date">Service date <span class="required">*</span></label>
+              <input id="edit-service-date" class="form-control" type="date" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-mileage">Mileage (km)</label>
+              <input id="edit-mileage" class="form-control" type="number" min="0" step="1" inputmode="numeric">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-description">Description <span class="required">*</span></label>
+              <textarea id="edit-description" class="form-control" rows="3" required></textarea>
+            </div>
+            <div id="edit-form-alert" class="hidden" aria-live="polite"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="edit-cancel-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="edit-save-btn">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="./js/pages/serviceDashboard.js"></script>
+  </body>
+</html>
