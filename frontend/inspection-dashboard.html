@@ -1,0 +1,157 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Create inspection records and review inspection history for registered vehicles.">
+    <title>Inspection dashboard | Moter-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="page-header"></div>
+      <div id="page-state" aria-live="polite"></div>
+
+      <section class="card mb-4" aria-labelledby="create-inspection-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="create-inspection-heading">Create inspection record</h2>
+            <p class="text-sm text-muted">Record a completed vehicle inspection. The validity date must be on or after the inspection date.</p>
+          </div>
+        </div>
+        <form id="create-inspection-form" class="hidden" method="post" novalidate>
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label" for="vehicle-id">Vehicle ID <span class="form-required">*</span></label>
+              <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" required placeholder="Vehicle UUID" aria-describedby="vehicle-id-error">
+              <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="inspection-type">Inspection type <span class="form-required">*</span></label>
+              <select id="inspection-type" name="inspection_type" class="form-select" required aria-describedby="inspection-type-error">
+                <option value="">Select inspection type</option>
+                <option value="regular">Regular</option>
+                <option value="annual">Annual</option>
+                <option value="emission">Emission</option>
+              </select>
+              <p id="inspection-type-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="inspection-date">Inspection date <span class="form-required">*</span></label>
+              <input id="inspection-date" name="inspection_date" class="form-control" type="date" required aria-describedby="inspection-date-error">
+              <p id="inspection-date-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="result">Result <span class="form-required">*</span></label>
+              <select id="result" name="result" class="form-select" required aria-describedby="result-error">
+                <option value="">Select result</option>
+                <option value="passed">Passed</option>
+                <option value="failed">Failed</option>
+                <option value="conditional">Conditional</option>
+              </select>
+              <p id="result-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="valid-until">Valid until <span class="form-required">*</span></label>
+              <input id="valid-until" name="valid_until" class="form-control" type="date" required aria-describedby="valid-until-error">
+              <p id="valid-until-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="notes">Notes</label>
+            <textarea id="notes" name="notes" class="form-control" rows="3" placeholder="Optional inspection notes"></textarea>
+          </div>
+          <div id="create-form-alert" class="hidden" aria-live="polite"></div>
+          <div class="form-actions">
+            <button id="create-submit-btn" class="btn btn-primary" type="submit" disabled>Create inspection record</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="vehicle-inspections-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="vehicle-inspections-heading">Vehicle inspection history</h2>
+            <p class="text-sm text-muted">Inspection providers can view a vehicle’s records. Only the record creator can edit or delete a record.</p>
+          </div>
+          <button id="refresh-vehicle-inspections" class="btn btn-secondary btn-sm" type="button" disabled>Refresh</button>
+        </div>
+        <form id="vehicle-lookup-form" class="form-inline hidden" method="post" novalidate>
+          <div class="form-group service-lookup-field">
+            <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
+            <input id="lookup-vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" placeholder="Vehicle UUID" aria-describedby="lookup-vehicle-id-error">
+            <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+          <div class="form-actions service-lookup-actions">
+            <button id="lookup-submit-btn" class="btn btn-secondary" type="submit" disabled>Load inspections</button>
+          </div>
+        </form>
+        <div id="vehicle-inspections-state" class="mt-3" aria-live="polite"></div>
+      </section>
+
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
+    </main>
+
+    <div id="footer-root"></div>
+
+    <div id="edit-inspection-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-inspection-title">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="edit-inspection-title" class="modal-title">Edit inspection record</h2>
+          <button type="button" class="btn-icon-only" id="edit-modal-close" aria-label="Close edit inspection"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <form id="edit-inspection-form" method="post" novalidate>
+          <div class="modal-body">
+            <input id="edit-record-id" name="id" type="hidden">
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="edit-inspection-type">Inspection type <span class="form-required">*</span></label>
+                <select id="edit-inspection-type" name="inspection_type" class="form-select" required aria-describedby="edit-inspection-type-error">
+                  <option value="">Select inspection type</option>
+                  <option value="regular">Regular</option>
+                  <option value="annual">Annual</option>
+                  <option value="emission">Emission</option>
+                </select>
+                <p id="edit-inspection-type-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-result">Result <span class="form-required">*</span></label>
+                <select id="edit-result" name="result" class="form-select" required aria-describedby="edit-result-error">
+                  <option value="">Select result</option>
+                  <option value="passed">Passed</option>
+                  <option value="failed">Failed</option>
+                  <option value="conditional">Conditional</option>
+                </select>
+                <p id="edit-result-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-inspection-date">Inspection date <span class="form-required">*</span></label>
+                <input id="edit-inspection-date" name="inspection_date" class="form-control" type="date" required aria-describedby="edit-inspection-date-error">
+                <p id="edit-inspection-date-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-valid-until">Valid until <span class="form-required">*</span></label>
+                <input id="edit-valid-until" name="valid_until" class="form-control" type="date" required aria-describedby="edit-valid-until-error">
+                <p id="edit-valid-until-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-notes">Notes</label>
+              <textarea id="edit-notes" name="notes" class="form-control" rows="3" placeholder="Optional inspection notes"></textarea>
+            </div>
+            <div id="edit-form-alert" class="hidden" aria-live="polite"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="edit-cancel-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="edit-save-btn">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="./js/pages/inspection-dashboard.js"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="View vehicles linked to your owner account and review incoming history requests.">
+    <title>Owner dashboard | Moter-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="page-header"></div>
+      <div id="access-state" aria-live="polite"></div>
+      <p id="refresh-status" class="text-sm text-muted mb-4" role="status" aria-live="polite"></p>
+
+      <section class="grid-3 mb-4" aria-label="Owner account summary">
+        <article class="stat-card">
+          <p class="stat-label">Vehicles linked to your account</p>
+          <p id="vehicle-count" class="stat-value" aria-live="polite">—</p>
+        </article>
+        <article class="stat-card">
+          <p class="stat-label">Incoming history requests</p>
+          <p id="request-count" class="stat-value" aria-live="polite">—</p>
+        </article>
+        <article class="stat-card">
+          <p class="stat-label">Pending requests</p>
+          <p id="pending-count" class="stat-value" aria-live="polite">—</p>
+        </article>
+      </section>
+
+      <section class="card" aria-labelledby="vehicles-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="vehicles-heading">Your vehicles</h2>
+            <p class="text-sm text-muted">Vehicles linked to your account through the active ownership record.</p>
+          </div>
+        </div>
+        <div id="vehicles-content" aria-live="polite">
+          <div id="vehicles-state"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="requests-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="requests-heading">Incoming history requests</h2>
+            <p class="text-sm text-muted">Pending requests expire after 7 days. Approval, when available, grants access for 24 hours.</p>
+          </div>
+        </div>
+        <div class="alert alert-info" role="note">
+          Review the requester name, account reference, vehicle, and expiry before you approve or reject. Approval grants 24-hour history access.
+        </div>
+        <div id="requests-content" aria-live="polite" class="mt-4">
+          <div id="requests-state"></div>
+        </div>
+      </section>
+
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
+    </main>
+
+    <div id="footer-root"></div>
+    <script type="module" src="./js/pages/ownerDashboard.js"></script>
+  </body>
+</html>

@@ -31,10 +31,10 @@ class ServiceRecordService:
 
     @staticmethod
     def _validate_mileage(mileage: int | None) -> None:
-        if mileage is not None and mileage < 0:
+        if mileage is not None and (mileage < 0 or mileage > 2_147_483_647):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="mileage cannot be negative",
+                detail="mileage must be between 0 and 2147483647",
             )
 
     def _is_current_owner(

@@ -1,122 +1,300 @@
 /**
  * Central FastAPI HTTP Client
- * Automatically prefixes API_BASE_URL, attaches the Bearer JWT token,
- * parses FastAPI validation errors, and handles 401 session expiry.
+ * Single request path for all FastAPI communication:
+ * - Attaches Supabase Bearer JWT for protected requests and omits it for public requests
+ * - Parses FastAPI JSON, Pydantic 422 validation errors, empty/204 bodies, and network failures
+ * - Refreshes session once on 401 before clearing session and routing to sign-in
+ * - Preserves 403 as an authorization error without signing the user out
  */
 import { API_BASE_URL } from "../config.js";
-import { getAccessToken, signOut } from "./supabaseClient.js";
+import { getAccessToken, refreshSession, signOut } from "./supabaseClient.js";
 
 /**
- * Custom Error class preserving HTTP status codes so pages can handle
- * 403 (tab locked) or 404 (missing profile on /users/me) gracefully.
+ * Maps an HTTP status code to a normalized semantic error category.
+ */
+export function classifyHttpStatus(status) {
+  if (status === 0) return "network";
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 409) return "conflict";
+  if (status === 400 || status === 422) return "validation";
+  if (status >= 500) return "server";
+  return "error";
+}
+
+/**
+ * Custom Error class preserving HTTP status, normalized kind, raw payload, and field errors.
  */
 export class ApiError extends Error {
-  constructor(message, status, data = null) {
+  constructor(message, status, data = null, fieldErrors = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.kind = classifyHttpStatus(status);
     this.data = data;
+    this.fieldErrors = fieldErrors;
   }
 }
 
 /**
- * Extracts a human-readable error message from FastAPI error responses.
+ * Extracts a human-readable message and field-level error map from FastAPI error payloads.
  */
-function parseErrorMessage(payload, fallbackStatus) {
-  if (!payload) return `Request failed with status ${fallbackStatus}`;
+export function parseApiError(payload, fallbackStatus) {
+  const fieldErrors = {};
 
-  if (typeof payload.detail === "string") {
-    return payload.detail;
+  if (!payload) {
+    return {
+      message: `Request failed with status ${fallbackStatus}`,
+      fieldErrors,
+    };
+  }
+
+  if (typeof payload.detail === "string" && payload.detail.trim()) {
+    return { message: payload.detail.trim(), fieldErrors };
   }
 
   // Handle Pydantic 422 validation error arrays
   if (Array.isArray(payload.detail) && payload.detail.length > 0) {
-    return payload.detail
-      .map((err) => {
-        const field = Array.isArray(err.loc) ? err.loc[err.loc.length - 1] : "field";
-        return `${field}: ${err.msg}`;
-      })
-      .join(" | ");
+    const parts = payload.detail.map((err) => {
+      const locParts = Array.isArray(err.loc)
+        ? err.loc.filter((part) => part !== "body" && part !== "query" && part !== "path")
+        : [];
+      const field = locParts.length > 0 ? locParts.join(".") : "field";
+      const msg = err.msg || "Invalid value";
+      if (!fieldErrors[field]) {
+        fieldErrors[field] = msg;
+      }
+      return `${field}: ${msg}`;
+    });
+    return { message: parts.join(" | "), fieldErrors };
   }
 
-  return payload.message || `Request failed with status ${fallbackStatus}`;
+  return {
+    message: payload.message || `Request failed with status ${fallbackStatus}`,
+    fieldErrors,
+  };
 }
 
 /**
- * Core fetch wrapper used by get, post, patch, and del helpers.
+ * Builds a normalized API URL with safely encoded query parameters.
  */
-async function request(path, options = {}) {
-  const {
-    method = "GET",
-    body = null,
-    auth = true,
-    redirectOn401 = true,
-  } = options;
-
-  const headers = {
-    Accept: "application/json",
-  };
-
-  // Attach JSON content type when sending a request body
-  if (body !== null) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  // Attach Supabase Bearer JWT for protected routes
-  if (auth) {
-    const token = await getAccessToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-  }
-
-  const baseUrl = API_BASE_URL.replace(/\/+$/, "");
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
-
-  let response;
-  try {
-    response = await fetch(`${baseUrl}${cleanPath}`, {
-      method,
-      headers,
-      body: body !== null ? JSON.stringify(body) : undefined,
-    });
-  } catch (networkErr) {
-    throw new ApiError(
-      "Cannot connect to the backend server. Please verify FastAPI is running.",
-      0
-    );
-  }
-
-  // Parse JSON body safely (handles 204 No Content as well)
-  const text = await response.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { detail: text };
-    }
-  }
-
-  // Handle 401 Unauthorized: clear stale session and redirect to login
-  if (response.status === 401 && redirectOn401) {
-    await signOut().catch(() => {});
-    if (!window.location.pathname.endsWith("login.html")) {
-      window.location.href = "login.html";
-    }
-  }
-
-  if (!response.ok) {
-    const message = parseErrorMessage(data, response.status);
-    throw new ApiError(message, response.status, data);
-  }
-
-  return data;
+export function isLikelyMisconfiguredApiBaseUrl(baseUrl) {
+  const value = String(baseUrl || "").trim().toLowerCase();
+  if (!value) return true;
+  if (value.includes("your-api-base-url") || value.includes("example.com")) return true;
+  return !(value.startsWith("http://") || value.startsWith("https://"));
 }
 
-export const apiClient = {
-  get: (path, opts = {}) => request(path, { ...opts, method: "GET" }),
-  post: (path, body, opts = {}) => request(path, { ...opts, method: "POST", body }),
-  patch: (path, body, opts = {}) => request(path, { ...opts, method: "PATCH", body }),
-  del: (path, opts = {}) => request(path, { ...opts, method: "DELETE" }),
-};
+export function buildApiUrl(baseUrl, path, params = null) {
+  const cleanBase = String(baseUrl || "").trim().replace(/\/+$/, "");
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  let url = `${cleanBase}${cleanPath}`;
+
+  if (params && typeof params === "object") {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value === undefined || value === null || value === "") continue;
+      search.set(key, String(value));
+    }
+    const qs = search.toString();
+    if (qs) {
+      url += (url.includes("?") ? "&" : "?") + qs;
+    }
+  }
+
+  return url;
+}
+
+function defaultUnauthorizedRedirect() {
+  if (typeof window === "undefined") return;
+  const pathname = window.location.pathname || "";
+  if (pathname.endsWith("login.html")) return;
+
+  const currentFile = pathname.split("/").pop() || "index.html";
+  const allowReturnPages = new Set([
+    "index.html",
+    "profile.html",
+    "vehicle-details.html",
+    "my-requests.html",
+    "owner-dashboard.html",
+    "police-dashboard.html",
+    "insurance-dashboard.html",
+    "service-dashboard.html",
+    "inspection-dashboard.html",
+    "dmt-dashboard.html",
+  ]);
+
+  if (allowReturnPages.has(currentFile)) {
+    const searchParams = new URLSearchParams(window.location.search || "");
+    const safeParams = new URLSearchParams();
+    const id = searchParams.get("id");
+    const plate = searchParams.get("plate");
+    if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      safeParams.set("id", id);
+    }
+    if (plate && /^[A-Z0-9 -]{1,20}$/i.test(plate.trim())) {
+      safeParams.set("plate", plate.trim().toUpperCase());
+    }
+    const qs = safeParams.toString();
+    const nextPath = qs ? `${currentFile}?${qs}` : currentFile;
+    window.location.href = `login.html?next=${encodeURIComponent(nextPath)}`;
+    return;
+  }
+
+  window.location.href = "login.html";
+}
+
+async function parseResponseBody(response) {
+  if (response.status === 204 || response.status === 205) {
+    return null;
+  }
+
+  const text = await response.text();
+  if (!text) return null;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { detail: text };
+  }
+}
+
+/**
+ * Factory creating a configured FastAPI client (allows unit testing with injected deps).
+ */
+export function createApiClient(deps = {}) {
+  const getBaseUrl = deps.getBaseUrl || (() => API_BASE_URL);
+  const readAccessToken = deps.getAccessToken || getAccessToken;
+  const tryRefreshSession = deps.refreshSession || refreshSession;
+  const performSignOut = deps.signOut || signOut;
+  const fetchImpl = deps.fetchImpl || ((...args) => fetch(...args));
+  const onUnauthorized = deps.onUnauthorized || defaultUnauthorizedRedirect;
+
+  async function handleUnauthorized(redirectOn401) {
+    await Promise.resolve(performSignOut()).catch(() => {});
+    if (redirectOn401) {
+      onUnauthorized();
+    }
+  }
+
+  async function executeFetch(url, method, headers, body, signal, timeoutMs) {
+    let controller = null;
+    let timer = null;
+    let effectiveSignal = signal;
+
+    if (!signal && timeoutMs > 0 && typeof AbortController !== "undefined") {
+      controller = new AbortController();
+      effectiveSignal = controller.signal;
+      timer = setTimeout(() => controller.abort(), timeoutMs);
+    }
+
+    try {
+      return await fetchImpl(url, {
+        method,
+        headers,
+        body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+        signal: effectiveSignal,
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new ApiError(
+          "The request timed out. Please check your connection and try again.",
+          0
+        );
+      }
+      throw new ApiError(
+        "Cannot connect to the backend service. Check that the server is running and the app configuration is correct, then try again.",
+        0
+      );
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function request(path, options = {}) {
+    const {
+      method = "GET",
+      body = null,
+      params = null,
+      auth = true,
+      redirectOn401 = true,
+      retryOn401 = true,
+      headers: extraHeaders = {},
+      signal,
+      timeoutMs = 15000,
+    } = options;
+
+    const headers = {
+      Accept: "application/json",
+      ...extraHeaders,
+    };
+
+    if (body !== null && body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    if (auth) {
+      let token = await readAccessToken();
+      if (!token && tryRefreshSession) {
+        const refreshed = await Promise.resolve(tryRefreshSession()).catch(() => null);
+        token = refreshed?.access_token || null;
+      }
+
+      if (!token) {
+        await handleUnauthorized(redirectOn401);
+        throw new ApiError("Your session has expired. Please sign in again.", 401, {
+          detail: "Not authenticated",
+        });
+      }
+
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const baseUrl = getBaseUrl();
+    if (isLikelyMisconfiguredApiBaseUrl(baseUrl)) {
+      throw new ApiError(
+        "The app is not configured to reach the backend service. Please check the API configuration and try again.",
+        0
+      );
+    }
+    const url = buildApiUrl(baseUrl, path, params);
+    let response = await executeFetch(url, method, headers, body, signal, timeoutMs);
+
+    // On 401 for protected requests, attempt one Supabase session refresh before failing
+    if (auth && response.status === 401 && retryOn401 && tryRefreshSession) {
+      const refreshed = await Promise.resolve(tryRefreshSession()).catch(() => null);
+      if (refreshed?.access_token) {
+        const retryHeaders = {
+          ...headers,
+          Authorization: `Bearer ${refreshed.access_token}`,
+        };
+        response = await executeFetch(url, method, retryHeaders, body, signal, timeoutMs);
+      }
+    }
+
+    const data = await parseResponseBody(response);
+
+    if (auth && response.status === 401) {
+      await handleUnauthorized(redirectOn401);
+    }
+
+    if (!response.ok) {
+      const { message, fieldErrors } = parseApiError(data, response.status);
+      throw new ApiError(message, response.status, data, fieldErrors);
+    }
+
+    return data;
+  }
+
+  return {
+    request,
+    get: (path, opts = {}) => request(path, { ...opts, method: "GET" }),
+    post: (path, body = null, opts = {}) => request(path, { ...opts, method: "POST", body }),
+    patch: (path, body = null, opts = {}) => request(path, { ...opts, method: "PATCH", body }),
+    put: (path, body = null, opts = {}) => request(path, { ...opts, method: "PUT", body }),
+    del: (path, opts = {}) => request(path, { ...opts, method: "DELETE" }),
+  };
+}
+
+export const apiClient = createApiClient();
