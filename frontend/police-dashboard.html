@@ -1,39 +1,23 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Police Portal — Moter-Ledger</title>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Police officer portal for looking up vehicles and managing official accident reports.">
+    <title>Police dashboard | Moter-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <div id="navbar-root"></div>
 
-  <!-- Shared 3-Layer Custom CSS System -->
-  <link rel="stylesheet" href="css/variables.css" />
-  <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/components.css" />
-</head>
-<body>
-  <!-- Dynamic Role-Aware Navigation Bar (Mounted by js/core/ui.js) -->
-  <header id="navbar-root"></header>
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="page-header"></div>
+      <div id="page-state" aria-live="polite"></div>
 
-  <!-- Main Police Officer Workspace -->
-  <main class="container">
-    <!-- Page Header -->
-    <section class="page-header">
-      <div>
-        <h1>Police Officer Portal</h1>
-        <p class="page-subtitle">
-          Look up any registered vehicle, inspect full compliance and ownership history,
-          and log or manage official accident reports.
-        </p>
-      </div>
-      <div class="flex-gap">
-        <button type="button" id="btn-refresh-my-accidents" class="btn btn-secondary">
-          Refresh My Accidents
-        </button>
-      </div>
-    </section>
-
-    <!-- Global Status / Error Banner -->
-    <div id="police-alert-banner" class="alert hidden" role="alert"></div>
+      <!-- Global Status / Error Banner -->
+      <div id="police-alert-banner" class="alert hidden" role="alert"></div>
 
     <!-- 1. Vehicle Number Search Section -->
     <section class="card mb-4" aria-labelledby="search-heading">
@@ -43,15 +27,17 @@
       </div>
       <form id="vehicle-search-form" class="form-grid" novalidate>
         <div class="form-group">
-          <label for="search-plate-input">Registration Plate Number</label>
+          <label class="form-label" for="search-plate-input">Registration Plate Number <span class="form-required">*</span></label>
           <input
             type="text"
             id="search-plate-input"
             name="plate_number"
+            class="form-control"
             placeholder="e.g. WP CAB-4821"
             autocomplete="off"
             required
           />
+          <p id="search-plate-input-error" class="form-error hidden" aria-live="polite"></p>
         </div>
         <div class="form-actions">
           <button type="submit" id="btn-search-vehicle" class="btn btn-primary">
@@ -306,8 +292,10 @@
       </div>
       <div id="my-accidents-list" class="table-responsive"></div>
     </section>
-  </main>
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
+    </main>
 
-  <script type="module" src="js/pages/policeDashboard.js"></script>
-</body>
+    <div id="footer-root"></div>
+    <script type="module" src="./js/pages/policeDashboard.js"></script>
+  </body>
 </html>

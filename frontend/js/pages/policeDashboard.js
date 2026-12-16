@@ -8,11 +8,17 @@ import { requireAuth } from "../core/authGuard.js";
 import {
   createEl,
   createBadge,
+  renderFooter,
   renderNavbar,
+  renderPageHeader,
+  renderStateBox,
+  renderApiErrorState,
   showToast,
   showAlert,
   clearAlert,
   setButtonLoading,
+  setFieldError,
+  clearFormErrors,
 } from "../core/ui.js";
 import {
   formatDateTimeSL,
@@ -36,6 +42,8 @@ const dom = {};
  * Caches all required DOM element references.
  */
 function cacheDom() {
+  dom.pageHeader = document.getElementById("page-header");
+  dom.pageState = document.getElementById("page-state");
   dom.alertBanner = document.getElementById("police-alert-banner");
   dom.btnRefreshMyAccidents = document.getElementById("btn-refresh-my-accidents");
 
@@ -102,15 +110,24 @@ function setSectionState(prefix, mode, errorMessage = "") {
  * Safely builds a responsive HTML table using textContent / DOM nodes.
  * @param {string[]} headers
  * @param {Array<Array<string|Node>>} rows
- * @returns {HTMLTableElement}
+ * @param {string} [captionText]
+ * @returns {HTMLDivElement}
  */
-function createSafeTable(headers, rows) {
+function createSafeTable(headers, rows, captionText = "Police dashboard records") {
+  const wrap = createEl("div", "table-wrapper");
+  wrap.setAttribute("tabindex", "0");
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", captionText);
+
   const table = createEl("table", "data-table");
+  table.appendChild(createEl("caption", "sr-only", captionText));
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
 
   headers.forEach((h) => {
-    headRow.appendChild(createEl("th", "", h));
+    const th = createEl("th", "", h);
+    th.scope = "col";
+    headRow.appendChild(th);
   });
   thead.appendChild(headRow);
   table.appendChild(thead);
@@ -131,7 +148,8 @@ function createSafeTable(headers, rows) {
   });
 
   table.appendChild(tbody);
-  return table;
+  wrap.appendChild(table);
+  return wrap;
 }
 
 /**
@@ -192,6 +210,7 @@ function bindEvents() {
   if (dom.btnClearSearch) {
     dom.btnClearSearch.addEventListener("click", () => {
       if (dom.searchPlateInput) dom.searchPlateInput.value = "";
+      clearFormErrors(dom.searchForm);
       clearAlert(dom.searchError);
       state.currentVehicle = null;
       if (dom.vehicleDetailsSection) dom.vehicleDetailsSection.classList.add("hidden");
@@ -235,16 +254,19 @@ async function onVehicleFound(vehicleId) {
 async function handleVehicleSearch() {
   if (state.isSearching) return;
 
+  clearFormErrors(dom.searchForm);
   clearAlert(dom.searchError);
   const rawPlate = dom.searchPlateInput ? dom.searchPlateInput.value : "";
   const plate = cleanPlate(rawPlate);
 
   if (!plate) {
+    setFieldError(dom.searchPlateInput, "Please enter a vehicle registration number.");
     showAlert(dom.searchError, "Please enter a vehicle registration number.", "error");
     return;
   }
 
   if (plate.length > 20) {
+    setFieldError(dom.searchPlateInput, "Registration number must be 20 characters or fewer.");
     showAlert(dom.searchError, "Registration number must be 20 characters or fewer.", "error");
     return;
   }
@@ -284,6 +306,19 @@ async function handleVehicleSearch() {
  */
 async function init() {
   cacheDom();
+  renderPageHeader(dom.pageHeader, {
+    title: "Police Officer Portal",
+    subtitle: "Look up any registered vehicle, inspect full compliance and ownership history, and log or manage official accident reports.",
+    actions: [
+      {
+        id: "btn-refresh-my-accidents",
+        label: "Refresh My Accidents",
+        variant: "secondary",
+      },
+    ],
+  });
+  dom.btnRefreshMyAccidents = document.getElementById("btn-refresh-my-accidents");
+  renderFooter();
   bindEvents();
 
   try {
@@ -293,6 +328,9 @@ async function init() {
     state.currentUser = user;
     renderNavbar(user);
   } catch (err) {
+    renderApiErrorState(dom.pageState, err, {
+      onAction: () => init(),
+    });
     showAlert(
       dom.alertBanner,
       getErrorMessage(err, "Unable to verify your session. Please try again."),
