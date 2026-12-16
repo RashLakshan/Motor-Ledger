@@ -53,7 +53,7 @@
 
           <div id="login-alert" class="alert alert-error hidden"></div>
 
-          <form id="login-form" class="auth-stack" novalidate>
+          <form id="login-form" class="auth-stack" method="post" novalidate>
             <div class="form-group">
               <label class="form-label" for="email">
                 Email address <span class="form-required">*</span>
@@ -95,7 +95,7 @@
               <p id="password-error" class="form-error hidden" aria-live="polite"></p>
             </div>
 
-            <button type="submit" id="login-submit-btn" class="btn btn-primary auth-btn-full">
+            <button type="submit" id="login-submit-btn" class="btn btn-primary auth-btn-full" disabled>
               Sign in
             </button>
           </form>

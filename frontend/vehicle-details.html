@@ -36,7 +36,15 @@
         <div id="access-state" aria-live="polite"></div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="ownership-heading">
+      <div id="history-tabs" class="history-tabs" role="tablist" aria-label="Vehicle history sections">
+        <button id="tab-ownership" class="history-tab" type="button" role="tab" aria-selected="true" aria-controls="panel-ownership" tabindex="0">Ownership</button>
+        <button id="tab-accidents" class="history-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-accidents" tabindex="-1">Accidents</button>
+        <button id="tab-insurance" class="history-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-insurance" tabindex="-1">Insurance</button>
+        <button id="tab-services" class="history-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-services" tabindex="-1">Service</button>
+        <button id="tab-inspections" class="history-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-inspections" tabindex="-1">Inspections</button>
+      </div>
+
+      <section id="panel-ownership" class="card mb-4 history-panel" role="tabpanel" aria-labelledby="tab-ownership" tabindex="0">
         <div class="card-header">
           <div>
             <h2 id="ownership-heading">Ownership history</h2>
@@ -46,7 +54,7 @@
         <div id="ownership-state" aria-live="polite"></div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="accidents-heading">
+      <section id="panel-accidents" class="card mb-4 history-panel hidden" role="tabpanel" aria-labelledby="tab-accidents" tabindex="0">
         <div class="card-header">
           <div>
             <h2 id="accidents-heading">Accident records</h2>
@@ -56,7 +64,7 @@
         <div id="accidents-state" aria-live="polite"></div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="insurance-heading">
+      <section id="panel-insurance" class="card mb-4 history-panel hidden" role="tabpanel" aria-labelledby="tab-insurance" tabindex="0">
         <div class="card-header">
           <div>
             <h2 id="insurance-heading">Insurance records</h2>
@@ -66,7 +74,7 @@
         <div id="insurance-state" aria-live="polite"></div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="services-heading">
+      <section id="panel-services" class="card mb-4 history-panel hidden" role="tabpanel" aria-labelledby="tab-services" tabindex="0">
         <div class="card-header">
           <div>
             <h2 id="services-heading">Service records</h2>
@@ -76,7 +84,7 @@
         <div id="services-state" aria-live="polite"></div>
       </section>
 
-      <section class="card mb-4" aria-labelledby="inspections-heading">
+      <section id="panel-inspections" class="card mb-4 history-panel hidden" role="tabpanel" aria-labelledby="tab-inspections" tabindex="0">
         <div class="card-header">
           <div>
             <h2 id="inspections-heading">Inspection records</h2>

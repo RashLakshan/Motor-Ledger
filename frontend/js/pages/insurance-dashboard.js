@@ -1,0 +1,448 @@
+﻿import { apiClient, ApiError } from "../core/apiClient.js";
+import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
+import { formatDateSL, formatDateTimeSL, formatEnum } from "../core/formatters.js";
+import {
+  applyApiValidationErrors,
+  clearAlert,
+  clearFormErrors,
+  createEl,
+  renderApiErrorState,
+  renderFooter,
+  renderNavbar,
+  renderPageHeader,
+  renderStateBox,
+  setButtonLoading,
+  setFieldError,
+  showAlert,
+  showToast,
+} from "../core/ui.js";
+
+const COVERAGE_TYPES = new Set([
+  "third_party",
+  "comprehensive",
+  "third_party_fire_theft",
+]);
+
+function q(id) {
+  return document.getElementById(id);
+}
+
+function text(value, fallback = "—") {
+  return value === null || value === undefined || value === ""
+    ? fallback
+    : String(value);
+}
+
+function toDateInputValue(value) {
+  if (!value) return "";
+  return String(value).slice(0, 10);
+}
+
+function validatePolicyFields({ vehicleId, policyNo, coverageType, validFrom, validTo }) {
+  const errors = {};
+  if (vehicleId !== undefined && !isValidUuid(vehicleId)) {
+    errors.vehicle_id = "Enter a valid vehicle UUID.";
+  }
+  if (!policyNo) errors.policy_no = "Policy number is required.";
+  if (!coverageType || !COVERAGE_TYPES.has(coverageType)) {
+    errors.coverage_type = "Select a valid coverage type.";
+  }
+  if (!validFrom) errors.valid_from = "Valid from date is required.";
+  if (!validTo) errors.valid_to = "Valid to date is required.";
+  if (validFrom && validTo && validTo <= validFrom) {
+    errors.valid_to = "Valid to must be later than valid from.";
+  }
+  return errors;
+}
+
+function errorMessage(error, fallback) {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.status === 0) return "Could not connect to the insurance service. Check your connection and try again.";
+  if (error.status >= 500) return "The insurance service is temporarily unavailable. Please try again shortly.";
+  if (error.status === 403) return "You do not have permission to perform this action.";
+  if (error.status === 404) return "The requested vehicle or policy could not be found.";
+  return error.message || fallback;
+}
+
+function showMutationError(form, alert, error, fallback) {
+  if (error instanceof ApiError && error.status === 422 && Object.keys(error.fieldErrors || {}).length > 0) {
+    applyApiValidationErrors(form, error, alert);
+    return;
+  }
+  showAlert(alert, errorMessage(error, fallback), "error");
+}
+
+function assertRecordList(value) {
+  if (!Array.isArray(value)) {
+    throw new ApiError("The insurance response was not in the expected format.", 500);
+  }
+  return value;
+}
+
+function renderRecordsTable(container, records, { currentUserId, onEdit, onDelete, caption }) {
+  container.textContent = "";
+  if (records.length === 0) {
+    renderStateBox(container, {
+      state: "empty",
+      title: "No insurance policies found",
+      message: caption === "My insurance policies"
+        ? "Policies created by your account will appear here."
+        : "No policies are available for this vehicle.",
+    });
+    return;
+  }
+
+  const wrapper = createEl("div", "table-wrapper");
+  wrapper.setAttribute("role", "region");
+  wrapper.setAttribute("tabindex", "0");
+  wrapper.setAttribute("aria-label", caption);
+
+  const table = createEl("table", "data-table");
+  table.appendChild(createEl("caption", "sr-only", caption));
+  const thead = createEl("thead");
+  const headerRow = createEl("tr");
+  const columns = ["Policy number", "Coverage", "Valid from", "Valid to", "Vehicle ID", "Claim notes", "Created"];
+  columns.push("Actions");
+  for (const label of columns) {
+    const th = createEl("th", "", label);
+    th.scope = "col";
+    headerRow.appendChild(th);
+  }
+  thead.appendChild(headerRow);
+
+  const tbody = createEl("tbody");
+  for (const record of records) {
+    const row = createEl("tr");
+    const values = [
+      ["Policy number", text(record.policy_no)],
+      ["Coverage", formatEnum(record.coverage_type)],
+      ["Valid from", formatDateSL(record.valid_from)],
+      ["Valid to", formatDateSL(record.valid_to)],
+      ["Vehicle ID", text(record.vehicle_id)],
+      ["Claim notes", text(record.claim_notes)],
+      ["Created", record.created_at ? formatDateTimeSL(record.created_at) : "—"],
+    ];
+    for (const [label, value] of values) {
+      const cell = createEl("td", "", value);
+      cell.setAttribute("data-label", label);
+      row.appendChild(cell);
+    }
+
+    const actionsCell = createEl("td");
+    actionsCell.setAttribute("data-label", "Actions");
+    if (currentUserId && record.created_by && String(record.created_by) === String(currentUserId)) {
+      const actions = createEl("div", "table-actions");
+      const editButton = createEl("button", "btn btn-secondary btn-sm", "Edit");
+      editButton.type = "button";
+      editButton.addEventListener("click", () => onEdit(record, editButton));
+      const deleteButton = createEl("button", "btn btn-danger btn-sm", "Delete");
+      deleteButton.type = "button";
+      deleteButton.addEventListener("click", () => onDelete(record, deleteButton));
+      actions.append(editButton, deleteButton);
+      actionsCell.appendChild(actions);
+    } else {
+      actionsCell.appendChild(createEl("span", "text-sm text-muted", "View only"));
+    }
+    row.appendChild(actionsCell);
+    tbody.appendChild(row);
+  }
+
+  table.append(thead, tbody);
+  wrapper.appendChild(table);
+  container.appendChild(wrapper);
+}
+
+function focusableElements(container) {
+  return Array.from(container.querySelectorAll(
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]'
+  )).filter((element) => !element.closest(".hidden"));
+}
+
+export async function initInsuranceDashboardPage() {
+  const user = await requireAuth(["insurance_provider"], {
+    onForbidden: (error) => renderApiErrorState(q("page-state"), error, { contextLabel: "insurance dashboard" }),
+    onError: (error) => renderApiErrorState(q("page-state"), error, {
+      contextLabel: "insurance dashboard",
+      onRetry: () => window.location.reload(),
+    }),
+  });
+  if (!user) return;
+
+  renderNavbar(user);
+  renderFooter();
+  renderPageHeader(q("page-header"), {
+    title: "Insurance dashboard",
+    subtitle: "Create policies, review your policies, and inspect a vehicle’s insurance history.",
+    breadcrumbs: [
+      { label: "Home", href: getHomeUrlForRole(user.role) },
+      { label: "Insurance dashboard" },
+    ],
+  });
+
+  const myPoliciesState = q("my-policies-state");
+  const vehiclePoliciesState = q("vehicle-policies-state");
+  const createForm = q("create-policy-form");
+  const lookupForm = q("vehicle-lookup-form");
+  const modal = q("edit-policy-modal");
+  let currentVehicleLookupId = "";
+  let editTrigger = null;
+
+  async function loadMyPolicies() {
+    renderStateBox(myPoliciesState, {
+      state: "loading",
+      title: "Loading policies",
+      message: "Fetching policies created by your account…",
+    });
+    try {
+      const records = assertRecordList(await apiClient.get("/insurances/my-insurances"));
+      renderRecordsTable(myPoliciesState, records, {
+        currentUserId: user.id,
+        onEdit: openEditModal,
+        onDelete: handleDelete,
+        caption: "My insurance policies",
+      });
+    } catch (error) {
+      renderApiErrorState(myPoliciesState, error, {
+        contextLabel: "insurance policies",
+        onRetry: loadMyPolicies,
+      });
+    }
+  }
+
+  async function loadVehiclePolicies(vehicleId) {
+    currentVehicleLookupId = vehicleId;
+    renderStateBox(vehiclePoliciesState, {
+      state: "loading",
+      title: "Loading vehicle policies",
+      message: "Fetching insurance policies for this vehicle…",
+    });
+    try {
+      const records = assertRecordList(await apiClient.get("/insurances/vehicle/" + encodeURIComponent(vehicleId)));
+      renderRecordsTable(vehiclePoliciesState, records, {
+        currentUserId: user.id,
+        onEdit: openEditModal,
+        onDelete: handleDelete,
+        caption: "Vehicle insurance policies",
+      });
+    } catch (error) {
+      renderApiErrorState(vehiclePoliciesState, error, {
+        contextLabel: "vehicle insurance policies",
+        onRetry: () => loadVehiclePolicies(vehicleId),
+      });
+    }
+  }
+
+  async function refreshVisibleLists() {
+    const tasks = [loadMyPolicies()];
+    if (currentVehicleLookupId) tasks.push(loadVehiclePolicies(currentVehicleLookupId));
+    await Promise.all(tasks);
+  }
+
+  async function handleDelete(record, button) {
+    if (!window.confirm("Delete this insurance policy? This action cannot be undone.")) return;
+    setButtonLoading(button, true, "Deleting…");
+    try {
+      await apiClient.del("/insurances/" + encodeURIComponent(record.id));
+      showToast("Insurance policy deleted.", "success");
+      await refreshVisibleLists();
+    } catch (error) {
+      showToast(errorMessage(error, "Could not delete the insurance policy."), "error");
+      setButtonLoading(button, false);
+    }
+  }
+
+  function closeEditModal() {
+    modal?.classList.add("hidden");
+    clearAlert(q("edit-form-alert"));
+    if (editTrigger?.isConnected) editTrigger.focus();
+    editTrigger = null;
+  }
+
+  function openEditModal(record, trigger = null) {
+    editTrigger = trigger;
+    q("edit-record-id").value = record.id;
+    q("edit-policy-no").value = record.policy_no || "";
+    q("edit-coverage-type").value = record.coverage_type || "";
+    q("edit-valid-from").value = toDateInputValue(record.valid_from);
+    q("edit-valid-to").value = toDateInputValue(record.valid_to);
+    q("edit-claim-notes").value = record.claim_notes || "";
+    clearFormErrors(q("edit-policy-form"));
+    clearAlert(q("edit-form-alert"));
+    modal?.classList.remove("hidden");
+    q("edit-policy-no")?.focus();
+  }
+
+  q("edit-modal-close")?.addEventListener("click", closeEditModal);
+  q("edit-cancel-btn")?.addEventListener("click", closeEditModal);
+  modal?.addEventListener("click", (event) => {
+    if (event.target === modal) closeEditModal();
+  });
+  modal?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeEditModal();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = focusableElements(modal);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  q("edit-policy-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = q("edit-policy-form");
+    const alert = q("edit-form-alert");
+    clearAlert(alert);
+    clearFormErrors(form);
+
+    const policyNo = q("edit-policy-no").value.trim();
+    const coverageType = q("edit-coverage-type").value;
+    const validFrom = q("edit-valid-from").value;
+    const validTo = q("edit-valid-to").value;
+    const claimNotes = q("edit-claim-notes").value.trim();
+    const errors = validatePolicyFields({ policyNo, coverageType, validFrom, validTo });
+    if (Object.keys(errors).length > 0) {
+      for (const [field, message] of Object.entries(errors)) {
+        const control = form.querySelector('[name="' + field + '"]');
+        if (control) setFieldError(control, message);
+      }
+      showAlert(alert, "Please correct the highlighted fields and try again.", "error");
+      return;
+    }
+
+    const button = q("edit-save-btn");
+    setButtonLoading(button, true, "Saving…");
+    try {
+      await apiClient.patch("/insurances/" + encodeURIComponent(q("edit-record-id").value), {
+        policy_no: policyNo,
+        coverage_type: coverageType,
+        valid_from: validFrom,
+        valid_to: validTo,
+        claim_notes: claimNotes || null,
+      });
+      showToast("Insurance policy updated.", "success");
+      closeEditModal();
+      await refreshVisibleLists();
+    } catch (error) {
+      showMutationError(form, alert, error, "Could not update the insurance policy.");
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
+  createForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const alert = q("create-form-alert");
+    clearAlert(alert);
+    clearFormErrors(createForm);
+
+    const vehicleId = q("vehicle-id").value.trim();
+    const policyNo = q("policy-no").value.trim();
+    const coverageType = q("coverage-type").value;
+    const validFrom = q("valid-from").value;
+    const validTo = q("valid-to").value;
+    const claimNotes = q("claim-notes").value.trim();
+    const errors = validatePolicyFields({ vehicleId, policyNo, coverageType, validFrom, validTo });
+    if (Object.keys(errors).length > 0) {
+      for (const [field, message] of Object.entries(errors)) {
+        const control = createForm.querySelector('[name="' + field + '"]');
+        if (control) setFieldError(control, message);
+      }
+      showAlert(alert, "Please correct the highlighted fields and try again.", "error");
+      return;
+    }
+
+    const button = q("create-submit-btn");
+    setButtonLoading(button, true, "Creating…");
+    try {
+      await apiClient.post("/insurances", {
+        vehicle_id: vehicleId,
+        policy_no: policyNo,
+        coverage_type: coverageType,
+        valid_from: validFrom,
+        valid_to: validTo,
+        claim_notes: claimNotes || null,
+      });
+      showToast("Insurance policy created.", "success");
+      createForm.reset();
+      await refreshVisibleLists();
+    } catch (error) {
+      showMutationError(createForm, alert, error, "Could not create the insurance policy.");
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
+  q("refresh-my-policies")?.addEventListener("click", async () => {
+    const button = q("refresh-my-policies");
+    setButtonLoading(button, true, "Refreshing…");
+    try {
+      await loadMyPolicies();
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
+  lookupForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearFormErrors(lookupForm);
+    const vehicleId = q("lookup-vehicle-id").value.trim();
+    if (!isValidUuid(vehicleId)) {
+      setFieldError(q("lookup-vehicle-id"), "Enter a valid vehicle UUID.");
+      return;
+    }
+    const button = q("lookup-submit-btn");
+    setButtonLoading(button, true, "Loading…");
+    try {
+      await loadVehiclePolicies(vehicleId);
+    } finally {
+      setButtonLoading(button, false);
+    }
+  });
+
+  for (const input of createForm?.querySelectorAll("input, select, textarea") || []) {
+    const clearError = () => {
+      setFieldError(input, "");
+      clearAlert(q("create-form-alert"));
+    };
+    input.addEventListener("input", clearError);
+    input.addEventListener("change", clearError);
+  }
+  for (const input of lookupForm?.querySelectorAll("input") || []) {
+    input.addEventListener("input", () => setFieldError(input, ""));
+  }
+  for (const input of q("edit-policy-form")?.querySelectorAll("input, select, textarea") || []) {
+    const clearError = () => {
+      setFieldError(input, "");
+      clearAlert(q("edit-form-alert"));
+    };
+    input.addEventListener("input", clearError);
+    input.addEventListener("change", clearError);
+  }
+
+  createForm?.classList.remove("hidden");
+  lookupForm?.classList.remove("hidden");
+  if (q("create-submit-btn")) q("create-submit-btn").disabled = false;
+  if (q("lookup-submit-btn")) q("lookup-submit-btn").disabled = false;
+  if (q("refresh-my-policies")) q("refresh-my-policies").disabled = false;
+
+  renderStateBox(vehiclePoliciesState, {
+    state: "empty",
+    title: "Enter a vehicle ID",
+    message: "Load policies for a vehicle you are authorized to review.",
+  });
+  await loadMyPolicies();
+}
+
+if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+  initInsuranceDashboardPage();
+}

@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Create insurance policies and review vehicle insurance history.">
     <title>Insurance dashboard | Moter-Ledger</title>
     <link rel="stylesheet" href="./css/variables.css">
     <link rel="stylesheet" href="./css/base.css">
@@ -13,15 +14,144 @@
     <main id="main-content" class="container" tabindex="-1">
       <div id="page-header"></div>
       <div id="page-state" aria-live="polite"></div>
-      <section class="card">
-        <h2>Insurance portal</h2>
-        <p class="text-sm text-muted mt-2">This role dashboard is planned for Phase 2. You can use vehicle search and permitted vehicle history pages in the meantime.</p>
-        <div class="form-actions mt-4">
-          <a class="btn btn-primary" href="index.html">Search vehicle</a>
+
+      <section class="card mb-4" aria-labelledby="create-policy-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="create-policy-heading">Create insurance policy</h2>
+            <p class="text-sm text-muted">Create a policy for a registered vehicle. Policy numbers must be unique.</p>
+          </div>
         </div>
+        <form id="create-policy-form" class="hidden" method="post" novalidate>
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label" for="vehicle-id">Vehicle ID <span class="form-required">*</span></label>
+              <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" required placeholder="Vehicle UUID" aria-describedby="vehicle-id-error">
+              <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="policy-no">Policy number <span class="form-required">*</span></label>
+              <input id="policy-no" name="policy_no" class="form-control" type="text" required placeholder="e.g. POL-2026-0001" aria-describedby="policy-no-error">
+              <p id="policy-no-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="coverage-type">Coverage type <span class="form-required">*</span></label>
+              <select id="coverage-type" name="coverage_type" class="form-select" required aria-describedby="coverage-type-error">
+                <option value="">Select coverage</option>
+                <option value="third_party">Third party</option>
+                <option value="comprehensive">Comprehensive</option>
+                <option value="third_party_fire_theft">Third party, fire &amp; theft</option>
+              </select>
+              <p id="coverage-type-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="valid-from">Valid from <span class="form-required">*</span></label>
+              <input id="valid-from" name="valid_from" class="form-control" type="date" required aria-describedby="valid-from-error">
+              <p id="valid-from-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="valid-to">Valid to <span class="form-required">*</span></label>
+              <input id="valid-to" name="valid_to" class="form-control" type="date" required aria-describedby="valid-to-error">
+              <p id="valid-to-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="claim-notes">Claim notes</label>
+            <textarea id="claim-notes" name="claim_notes" class="form-control" rows="3" placeholder="Optional claim notes"></textarea>
+          </div>
+          <div id="create-form-alert" class="hidden" aria-live="polite"></div>
+          <div class="form-actions">
+            <button id="create-submit-btn" class="btn btn-primary" type="submit" disabled>Create policy</button>
+          </div>
+        </form>
       </section>
+
+      <section class="card mb-4" aria-labelledby="my-policies-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="my-policies-heading">My policies</h2>
+            <p class="text-sm text-muted">Policies created by your insurance provider account.</p>
+          </div>
+          <button id="refresh-my-policies" class="btn btn-secondary btn-sm" type="button" disabled>Refresh</button>
+        </div>
+        <div id="my-policies-state" aria-live="polite"></div>
+      </section>
+
+      <section class="card mb-4" aria-labelledby="vehicle-policies-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="vehicle-policies-heading">Vehicle policy history</h2>
+            <p class="text-sm text-muted">Look up insurance policies for a vehicle. Policies created by another account are read-only here.</p>
+          </div>
+        </div>
+        <form id="vehicle-lookup-form" class="form-inline hidden" method="post" novalidate>
+          <div class="form-group service-lookup-field">
+            <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
+            <input id="lookup-vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" placeholder="Vehicle UUID" aria-describedby="lookup-vehicle-id-error">
+            <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+          <div class="form-actions service-lookup-actions">
+            <button id="lookup-submit-btn" class="btn btn-secondary" type="submit" disabled>Load policies</button>
+          </div>
+        </form>
+        <div id="vehicle-policies-state" class="mt-3" aria-live="polite"></div>
+      </section>
+
+      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
     </main>
+
     <div id="footer-root"></div>
-    <script type="module" src="./js/pages/rolePlaceholder.js"></script>
+
+    <div id="edit-policy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-policy-title">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="edit-policy-title" class="modal-title">Edit insurance policy</h2>
+          <button type="button" class="btn-icon-only" id="edit-modal-close" aria-label="Close edit policy"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <form id="edit-policy-form" method="post" novalidate>
+          <div class="modal-body">
+            <input id="edit-record-id" name="id" type="hidden">
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="edit-policy-no">Policy number <span class="form-required">*</span></label>
+                <input id="edit-policy-no" name="policy_no" class="form-control" type="text" required aria-describedby="edit-policy-no-error">
+                <p id="edit-policy-no-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-coverage-type">Coverage type <span class="form-required">*</span></label>
+                <select id="edit-coverage-type" name="coverage_type" class="form-select" required aria-describedby="edit-coverage-type-error">
+                  <option value="">Select coverage</option>
+                  <option value="third_party">Third party</option>
+                  <option value="comprehensive">Comprehensive</option>
+                  <option value="third_party_fire_theft">Third party, fire &amp; theft</option>
+                </select>
+                <p id="edit-coverage-type-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-valid-from">Valid from <span class="form-required">*</span></label>
+                <input id="edit-valid-from" name="valid_from" class="form-control" type="date" required aria-describedby="edit-valid-from-error">
+                <p id="edit-valid-from-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-valid-to">Valid to <span class="form-required">*</span></label>
+                <input id="edit-valid-to" name="valid_to" class="form-control" type="date" required aria-describedby="edit-valid-to-error">
+                <p id="edit-valid-to-error" class="form-error hidden" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-claim-notes">Claim notes</label>
+              <textarea id="edit-claim-notes" name="claim_notes" class="form-control" rows="3" placeholder="Optional claim notes"></textarea>
+            </div>
+            <div id="edit-form-alert" class="hidden" aria-live="polite"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="edit-cancel-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="edit-save-btn">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="./js/pages/insurance-dashboard.js"></script>
   </body>
 </html>

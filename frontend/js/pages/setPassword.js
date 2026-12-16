@@ -136,8 +136,24 @@ export async function initSetPasswordPage({
     clearAlert(alertBox);
   });
 
-  // Wait briefly for Supabase SDK to finish exchanging an invite session from the URL
-  let session = await getSession();
+  // Wait briefly for Supabase SDK to finish exchanging an invite session from the URL.
+  // Keep the form hidden until this check completes so an early submit cannot send
+  // password fields through the browser's default form navigation.
+  let session;
+  try {
+    session = await getSession();
+  } catch (err) {
+    form?.classList.add("hidden");
+    stateBox?.classList.remove("hidden");
+    renderStateBox(stateBox, {
+      state: "network-error",
+      title: "Could not verify your invitation",
+      message: getAuthErrorMessage(err),
+      actionLabel: "Try again",
+      onAction: () => window.location.reload(),
+    });
+    return;
+  }
   if (!session && sessionGraceMs > 0) {
     session = await new Promise((resolve) => {
       let settled = false;
@@ -184,6 +200,7 @@ export async function initSetPasswordPage({
     badgeMount.appendChild(createBadge("Invitation verified", "success", "check-circle"));
   }
 
+  form?.classList.remove("hidden");
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearAlert(alertBox);
@@ -198,6 +215,10 @@ export async function initSetPasswordPage({
         newPasswordInput,
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
       );
+      hasError = true;
+    }
+    if (!/[A-Z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      setFieldError(newPasswordInput, "Include at least one uppercase letter and one number.");
       hasError = true;
     }
     if (!confirmPassword || confirmPassword !== newPassword) {
@@ -248,6 +269,7 @@ export async function initSetPasswordPage({
       setButtonLoading(submitBtn, false);
     }
   });
+  if (submitBtn) submitBtn.disabled = false;
 }
 
 if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {

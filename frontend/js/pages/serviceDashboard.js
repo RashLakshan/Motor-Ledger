@@ -1,6 +1,6 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
 import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
-import { formatDateSL } from "../core/formatters.js";
+import { formatDateSL, formatDateTimeSL } from "../core/formatters.js";
 import {
   createEl,
   renderApiErrorState,
@@ -11,6 +11,7 @@ import {
   setButtonLoading,
   setFieldError,
   clearFormErrors,
+  applyApiValidationErrors,
   showAlert,
   clearAlert,
   showToast,
@@ -30,7 +31,9 @@ function parseMileage(value) {
   if (!raw) return { value: null, error: "" };
   if (!/^\d+$/.test(raw)) return { value: null, error: "Mileage must be a whole number (0 or greater)." };
   const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0) return { value: null, error: "Mileage must be 0 or greater." };
+  if (!Number.isSafeInteger(n) || n < 0 || n > 2_147_483_647) {
+    return { value: null, error: "Mileage must be a whole number between 0 and 2,147,483,647." };
+  }
   return { value: n, error: "" };
 }
 
@@ -45,6 +48,12 @@ function validateCreatePayload({ vehicleId, serviceDate, mileageRaw, description
 }
 
 function errorMessage(err, fallback) {
+  if (err instanceof ApiError && err.status >= 500) {
+    return "The service record service is temporarily unavailable. Please try again shortly.";
+  }
+  if (err instanceof ApiError && err.status === 0) {
+    return "Could not connect to the service. Check your connection and try again.";
+  }
   if (err instanceof ApiError) return err.message || fallback;
   return fallback;
 }
@@ -77,7 +86,7 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
       ["Vehicle ID", rec.vehicle_id],
       ["Mileage (km)", rec.mileage ?? "—"],
       ["Description", rec.description],
-      ["Created", formatDateSL(rec.created_at)],
+      ["Created", formatDateTimeSL(rec.created_at)],
     ];
     for (const [label, value] of cells) {
       const td = createEl("td", "", text(value));
@@ -92,7 +101,7 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
         const actions = createEl("div", "table-actions");
         const editBtn = createEl("button", "btn btn-secondary btn-sm", "Edit");
         editBtn.type = "button";
-        editBtn.addEventListener("click", () => onEdit(rec));
+        editBtn.addEventListener("click", () => onEdit(rec, editBtn));
         const delBtn = createEl("button", "btn btn-danger btn-sm", "Delete");
         delBtn.type = "button";
         delBtn.addEventListener("click", () => onDelete(rec, delBtn));
@@ -135,7 +144,8 @@ export async function initServiceDashboardPage() {
     renderStateBox(myState, { state: "loading", title: "Loading records", message: "Fetching your service records..." });
     try {
       const data = await apiClient.get("/service-records/my-records");
-      myRecords = Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) throw new ApiError("The service record response was not in the expected format.", 500);
+      myRecords = data;
       renderRecordsTable(myState, myRecords, {
         onEdit: openEditModal,
         onDelete: handleDelete,
@@ -153,7 +163,8 @@ export async function initServiceDashboardPage() {
     renderStateBox(vehicleState, { state: "loading", title: "Loading vehicle records", message: "Fetching service records for this vehicle..." });
     try {
       const data = await apiClient.get(`/service-records/vehicle/${encodeURIComponent(vehicleId)}`);
-      vehicleRecords = Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) throw new ApiError("The service record response was not in the expected format.", 500);
+      vehicleRecords = data;
       renderRecordsTable(vehicleState, vehicleRecords, {
         onEdit: openEditModal,
         onDelete: handleDelete,
@@ -176,6 +187,12 @@ export async function initServiceDashboardPage() {
 
   // Create
   const createForm = q("create-record-form");
+  [q("vehicle-id"), q("service-date"), q("mileage"), q("description")].forEach((input) => {
+    input?.addEventListener("input", () => {
+      setFieldError(input, "");
+      clearAlert(q("create-form-alert"));
+    });
+  });
   createForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearAlert(q("create-form-alert"));
@@ -243,14 +260,21 @@ export async function initServiceDashboardPage() {
     setButtonLoading(btn, true, "Loading...");
     try { await loadVehicleRecords(id); } finally { setButtonLoading(btn, false); }
   });
+  q("lookup-vehicle-id")?.addEventListener("input", () => {
+    setFieldError(q("lookup-vehicle-id"), "");
+  });
 
   // Edit modal
   const modal = q("edit-record-modal");
+  let editTrigger = null;
   function closeEditModal() {
     modal?.classList.add("hidden");
     clearAlert(q("edit-form-alert"));
+    editTrigger?.focus?.();
+    editTrigger = null;
   }
-  function openEditModal(record) {
+  function openEditModal(record, trigger = null) {
+    editTrigger = trigger;
     q("edit-record-id").value = record.id;
     q("edit-service-date").value = toDateInputValue(record.service_date);
     q("edit-mileage").value = record.mileage ?? "";
@@ -262,19 +286,43 @@ export async function initServiceDashboardPage() {
   q("edit-modal-close")?.addEventListener("click", closeEditModal);
   q("edit-cancel-btn")?.addEventListener("click", closeEditModal);
   modal?.addEventListener("click", (e) => { if (e.target === modal) closeEditModal(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal?.classList.contains("hidden")) closeEditModal(); });
+  modal?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeEditModal();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const focusable = Array.from(modal.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled])'));
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 
   q("edit-record-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearAlert(q("edit-form-alert"));
+    clearFormErrors(q("edit-record-form"));
     const recordId = q("edit-record-id").value;
     const serviceDate = q("edit-service-date").value;
     const mileageParsed = parseMileage(q("edit-mileage").value);
     const description = q("edit-description").value.trim();
 
-    if (!serviceDate) { showAlert(q("edit-form-alert"), "Service date is required.", "error"); return; }
-    if (mileageParsed.error) { showAlert(q("edit-form-alert"), mileageParsed.error, "error"); return; }
-    if (!description) { showAlert(q("edit-form-alert"), "Description is required.", "error"); return; }
+    let invalid = false;
+    if (!serviceDate) { setFieldError(q("edit-service-date"), "Service date is required."); invalid = true; }
+    if (mileageParsed.error) { setFieldError(q("edit-mileage"), mileageParsed.error); invalid = true; }
+    if (!description) { setFieldError(q("edit-description"), "Description is required."); invalid = true; }
+    if (invalid) {
+      showAlert(q("edit-form-alert"), "Please correct the highlighted fields and try again.", "error");
+      return;
+    }
 
     const btn = q("edit-save-btn");
     setButtonLoading(btn, true, "Saving...");
@@ -289,7 +337,11 @@ export async function initServiceDashboardPage() {
       await loadMyRecords();
       if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId);
     } catch (err) {
-      showAlert(q("edit-form-alert"), errorMessage(err, "Could not update the service record."), "error");
+      if (err instanceof ApiError && err.status === 422) {
+        applyApiValidationErrors(q("edit-record-form"), err, q("edit-form-alert"));
+      } else {
+        showAlert(q("edit-form-alert"), errorMessage(err, "Could not update the service record."), "error");
+      }
     } finally {
       setButtonLoading(btn, false);
     }
@@ -312,6 +364,8 @@ export async function initServiceDashboardPage() {
 
   // Initial load
   renderStateBox(vehicleState, { state: "empty", title: "Enter a vehicle ID", message: "Load service records for a vehicle to view vehicle-scoped history." });
+  createForm?.classList.remove("hidden");
+  q("vehicle-lookup-form")?.classList.remove("hidden");
   await loadMyRecords();
 }
 

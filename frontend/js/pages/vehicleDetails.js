@@ -32,6 +32,42 @@ function text(v, fallback = "—") {
   return String(v);
 }
 
+function initializeHistoryTabs() {
+  const tablist = q("history-tabs");
+  const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') || []);
+  if (!tablist || tabs.length === 0) return;
+
+  function activate(tab, moveFocus = false) {
+    for (const candidate of tabs) {
+      const selected = candidate === tab;
+      candidate.setAttribute("aria-selected", String(selected));
+      candidate.setAttribute("tabindex", selected ? "0" : "-1");
+      const panel = document.getElementById(candidate.getAttribute("aria-controls"));
+      panel?.classList.toggle("hidden", !selected);
+    }
+    if (moveFocus) tab.focus();
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => activate(tab));
+  }
+
+  tablist.addEventListener("keydown", (event) => {
+    const currentIndex = tabs.indexOf(document.activeElement);
+    if (currentIndex < 0) return;
+
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    else return;
+
+    event.preventDefault();
+    activate(tabs[nextIndex], true);
+  });
+}
+
 function readContext() {
   const params = new URLSearchParams(window.location.search || "");
   const id = (params.get("id") || "").trim();
@@ -220,11 +256,19 @@ async function loadHistorySection({ container, title, loader, columns, mapRow, e
     renderTable(container, { caption: title, columns, rows, emptyTitle: `No ${title.toLowerCase()} found`, emptyMessage });
   } catch (err) {
     const s = getErrorState(err, `Could not load ${title.toLowerCase()}`);
-    renderStateBox(container, s);
+    const canRetry = Number(err?.status || 0) === 0 || Number(err?.status || 0) >= 500;
+    renderStateBox(container, {
+      ...s,
+      actionLabel: canRetry ? "Try again" : "",
+      onAction: canRetry
+        ? () => loadHistorySection({ container, title, loader, columns, mapRow, emptyMessage })
+        : null,
+    });
   }
 }
 
 export async function initVehicleDetailsPage() {
+  initializeHistoryTabs();
   const user = await requireAuth([], {
     onForbidden: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "vehicle details" }),
     onError: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "vehicle details", onRetry: () => window.location.reload() }),

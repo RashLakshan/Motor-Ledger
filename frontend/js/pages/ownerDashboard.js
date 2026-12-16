@@ -141,7 +141,13 @@ function validArrayOrThrow(value, label) {
 
 function vehicleRows(vehicles) {
   return vehicles.map((vehicle) => ({
-    plate: vehicle.plate_number,
+    plate: (() => {
+      const link = createEl("a", "vehicle-record-link", vehicle.plate_number || "Plate unavailable");
+      const query = new URLSearchParams({ id: String(vehicle.id || "") });
+      if (vehicle.plate_number) query.set("plate", vehicle.plate_number);
+      link.href = `vehicle-details.html?${query.toString()}`;
+      return link;
+    })(),
     vehicle: [vehicle.make, vehicle.model].filter(Boolean).join(" ") || "Vehicle details unavailable",
     year: vehicle.year,
     status: createStatusBadge(vehicle.reg_status),
@@ -153,11 +159,19 @@ function requestRows(requests, vehicles, now = new Date(), onRespond = null) {
   return requests.map((request) => {
     const vehicle = vehiclesById.get(String(request.vehicle_id));
     const status = effectiveRequestStatus(request, now);
-    const expiryType = status === "pending" ? "Request expires" : status === "approved" ? "Access ends" : "Expired";
+    const expiryType = status === "pending"
+      ? "Request expires"
+      : status === "approved"
+        ? "Access ends"
+        : status === "rejected"
+          ? "No access granted"
+          : "Expired";
     const expiry = request.expires_at ? formatDateTimeSL(request.expires_at) : "No expiry provided";
     const expiryDetail = status === "pending" || status === "approved"
       ? `${expiry} (${formatRemainingTime(request.expires_at, now)})`
-      : expiry;
+      : status === "rejected"
+        ? "—"
+        : expiry;
 
     let action = "?";
     if (status === "pending" && typeof onRespond === "function") {
@@ -185,7 +199,14 @@ function requestRows(requests, vehicles, now = new Date(), onRespond = null) {
 
     return {
       plate: vehicle?.plate_number || "Vehicle plate unavailable",
-      requester: request.requester_id ? `Requester ID: ${request.requester_id}` : "Requester ID unavailable",
+      requester: (() => {
+        const wrap = createEl("div", "requester-summary");
+        wrap.appendChild(createEl("span", "requester-name", request.requester_name || "Requester name unavailable"));
+        if (request.requester_id) {
+          wrap.appendChild(createEl("span", "text-xs text-muted", `Requester ID: ${request.requester_id}`));
+        }
+        return wrap;
+      })(),
       created: formatDateTimeSL(request.created_at),
       status: createStatusBadge(status),
       expiry: `${expiryType}: ${expiryDetail}`,

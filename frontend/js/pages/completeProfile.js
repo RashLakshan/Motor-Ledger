@@ -4,7 +4,7 @@
  * - Collects ONLY backend UserProfileCreateRequest fields: full_name, phone, nic, address
  * - Routes using the role returned by POST /complete-profile (or validated ?next= return path)
  */
-import { getSession, signOut } from "../core/supabaseClient.js";
+import { getSession, signOut, getAuthErrorMessage } from "../core/supabaseClient.js";
 import { apiClient, ApiError } from "../core/apiClient.js";
 import {
   fetchCurrentUserProfile,
@@ -52,7 +52,7 @@ export async function initCompleteProfilePage({
   signOutBtn?.addEventListener("click", async () => {
     signOutBtn.disabled = true;
     await signOut().catch(() => {});
-    navigate("login.html");
+    navigate(loginUrl);
   });
 
   [fullNameInput, phoneInput, nicInput, addressInput].forEach((input) => {
@@ -69,7 +69,21 @@ export async function initCompleteProfilePage({
   });
 
   async function verifyNeedsOnboarding() {
-    const session = await getSession();
+    let session;
+    try {
+      session = await getSession();
+    } catch (err) {
+      form?.classList.add("hidden");
+      stateBox?.classList.remove("hidden");
+      renderStateBox(stateBox, {
+        state: "network-error",
+        title: "Could not verify your sign-in",
+        message: getAuthErrorMessage(err),
+        actionLabel: "Try again",
+        onAction: () => verifyNeedsOnboarding(),
+      });
+      return false;
+    }
     if (!session?.access_token) {
       navigate(loginUrl);
       return false;
@@ -91,6 +105,17 @@ export async function initCompleteProfilePage({
       if (err instanceof ApiError && err.status === 401) {
         await signOut().catch(() => {});
         navigate(loginUrl);
+        return false;
+      }
+      if (err instanceof ApiError && err.status === 0) {
+        renderStateBox(stateBox, {
+          state: "network-error",
+          title: "Cannot connect to backend server",
+          message:
+            "The profile service could not be reached. Please make sure the FastAPI backend is running and try again. If the problem continues, contact support or check the app configuration.",
+          actionLabel: "Try again",
+          onAction: () => verifyNeedsOnboarding(),
+        });
         return false;
       }
       renderApiErrorState(stateBox, err, {
@@ -160,12 +185,22 @@ export async function initCompleteProfilePage({
         if (err.status === 409) {
           const lowerMsg = err.message.toLowerCase();
           if (lowerMsg.includes("already exists")) {
-            const existing = await fetchCurrentUserProfile({ redirectOn401: false }).catch(
-              () => null
-            );
-            if (existing) {
-              navigate(resolvePostAuthUrl(existing.role, requestedNext));
-              return;
+            try {
+              const existing = await fetchCurrentUserProfile({ redirectOn401: false });
+              if (existing) {
+                navigate(resolvePostAuthUrl(existing.role, requestedNext));
+                return;
+              }
+            } catch (lookupErr) {
+              if (lookupErr instanceof ApiError && lookupErr.status === 0) {
+                showAlert(
+                  alertBox,
+                  "Your profile may already exist, but the backend service could not be reached to confirm it. Please try again when the server is available.",
+                  "error"
+                );
+                return;
+              }
+              // Fall through to the original conflict message.
             }
           }
           if (lowerMsg.includes("nic")) {
@@ -176,6 +211,18 @@ export async function initCompleteProfilePage({
           applyApiValidationErrors(form, err, alertBox);
         } else if (err.status === 401) {
           navigate(loginUrl);
+        } else if (err.status === 0) {
+          showAlert(
+            alertBox,
+            "Cannot connect to the backend server. Please make sure the FastAPI service is running and try again.",
+            "error"
+          );
+        } else if (err.status >= 500) {
+          showAlert(
+            alertBox,
+            "The profile service is temporarily unavailable. Please try again shortly.",
+            "error"
+          );
         } else {
           showAlert(alertBox, err.message || "Could not complete your profile.", "error");
         }

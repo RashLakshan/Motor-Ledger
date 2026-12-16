@@ -185,6 +185,9 @@ export async function initProfilePage() {
         address,
       });
 
+      if (fullNameInput) fullNameInput.value = updatedUser.full_name || "";
+      if (phoneInput) phoneInput.value = updatedUser.phone || "";
+      if (addressInput) addressInput.value = updatedUser.address || "";
       populateIdentityCard(updatedUser);
       renderNavbar(updatedUser);
       showAlert(alertBox, "Contact details updated successfully.", "success");
@@ -197,6 +200,12 @@ export async function initProfilePage() {
           showAlert(
             alertBox,
             err.message || "You do not have permission to update this profile.",
+            "error"
+          );
+        } else if (err.status >= 500) {
+          showAlert(
+            alertBox,
+            "The profile service is temporarily unavailable. Please try again shortly.",
             "error"
           );
         } else if (err.status !== 401) {

@@ -79,9 +79,16 @@ export function parseApiError(payload, fallbackStatus) {
 /**
  * Builds a normalized API URL with safely encoded query parameters.
  */
+export function isLikelyMisconfiguredApiBaseUrl(baseUrl) {
+  const value = String(baseUrl || "").trim().toLowerCase();
+  if (!value) return true;
+  if (value.includes("your-api-base-url") || value.includes("example.com")) return true;
+  return !(value.startsWith("http://") || value.startsWith("https://"));
+}
+
 export function buildApiUrl(baseUrl, path, params = null) {
-  const cleanBase = String(baseUrl || "").replace(/\/+$/, "");
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const cleanBase = String(baseUrl || "").trim().replace(/\/+$/, "");
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
   let url = `${cleanBase}${cleanPath}`;
 
   if (params && typeof params === "object") {
@@ -197,7 +204,7 @@ export function createApiClient(deps = {}) {
         );
       }
       throw new ApiError(
-        "Cannot connect to the backend server. Please verify FastAPI is running.",
+        "Cannot connect to the backend service. Check that the server is running and the app configuration is correct, then try again.",
         0
       );
     } finally {
@@ -244,7 +251,14 @@ export function createApiClient(deps = {}) {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
-    const url = buildApiUrl(getBaseUrl(), path, params);
+    const baseUrl = getBaseUrl();
+    if (isLikelyMisconfiguredApiBaseUrl(baseUrl)) {
+      throw new ApiError(
+        "The app is not configured to reach the backend service. Please check the API configuration and try again.",
+        0
+      );
+    }
+    const url = buildApiUrl(baseUrl, path, params);
     let response = await executeFetch(url, method, headers, body, signal, timeoutMs);
 
     // On 401 for protected requests, attempt one Supabase session refresh before failing

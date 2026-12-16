@@ -208,7 +208,16 @@ export function createAuthGuard(deps = {}) {
     const currentReturn = getCurrentSafeReturnPath(loc);
     const origin = loc?.origin || "http://localhost";
 
-    const session = await readSession();
+    let session;
+    try {
+      session = await readSession();
+    } catch (err) {
+      if (typeof options.onError === "function") {
+        options.onError(err);
+        return null;
+      }
+      throw err;
+    }
     if (!session) {
       navigate(buildAuthRedirectUrl("login.html", currentReturn, origin));
       return null;

@@ -98,6 +98,16 @@ export async function initSignupPage({
   } catch (err) {
     if (err instanceof ApiError && err.status === 403) {
       showAlert(alertBox, err.message, "error");
+    } else if (err instanceof ApiError && err.status === 0) {
+      showAlert(alertBox, err.message, "error");
+    } else if (err instanceof ApiError && err.status >= 500) {
+      showAlert(
+        alertBox,
+        "Account verification is temporarily unavailable. Please try again shortly.",
+        "error"
+      );
+    } else if (!(err instanceof ApiError && err.status === 401)) {
+      showAlert(alertBox, getAuthErrorMessage(err), "error");
     }
   }
 
@@ -157,7 +167,10 @@ export async function initSignupPage({
       navigate(resolvePostAuthUrl(existingProfile.role, requestedNext));
     } catch (err) {
       if (err instanceof ApiError) {
-        showAlert(alertBox, err.message || "Unable to verify account status.", "error");
+        const message = err.status >= 500
+          ? "Account verification is temporarily unavailable. Please try again shortly."
+          : err.message || "Unable to verify account status.";
+        showAlert(alertBox, message, "error");
       } else {
         const message = getAuthErrorMessage(err);
         if (message.toLowerCase().includes("already exists")) {
@@ -169,6 +182,7 @@ export async function initSignupPage({
       setButtonLoading(submitBtn, false);
     }
   });
+  if (submitBtn) submitBtn.disabled = false;
 }
 
 if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {

@@ -113,6 +113,16 @@ export async function initLoginPage({
       );
     } else if (err instanceof ApiError && err.status === 401) {
       await signOut().catch(() => {});
+    } else if (err instanceof ApiError && err.status === 0) {
+      showAlert(alertBox, err.message, "error");
+    } else if (err instanceof ApiError && err.status >= 500) {
+      showAlert(
+        alertBox,
+        "Account verification is temporarily unavailable. Please try again shortly.",
+        "error"
+      );
+    } else {
+      showAlert(alertBox, getAuthErrorMessage(err), "error");
     }
   }
 
@@ -160,6 +170,12 @@ export async function initLoginPage({
           );
         } else if (err.status === 0) {
           showAlert(alertBox, err.message, "error");
+        } else if (err.status >= 500) {
+          showAlert(
+            alertBox,
+            "Account verification is temporarily unavailable. Please try again shortly.",
+            "error"
+          );
         } else {
           showAlert(alertBox, err.message || "Unable to verify your account.", "error");
         }
@@ -170,6 +186,7 @@ export async function initLoginPage({
       setButtonLoading(submitBtn, false);
     }
   });
+  if (submitBtn) submitBtn.disabled = false;
 }
 
 if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {

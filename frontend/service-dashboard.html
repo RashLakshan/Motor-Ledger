@@ -22,26 +22,26 @@
             <p class="text-sm text-muted">Record a service for a vehicle using its vehicle ID.</p>
           </div>
         </div>
-        <form id="create-record-form" novalidate>
+        <form id="create-record-form" class="hidden" method="post" novalidate>
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label" for="vehicle-id">Vehicle ID <span class="required">*</span></label>
+              <label class="form-label" for="vehicle-id">Vehicle ID <span class="form-required">*</span></label>
               <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" required placeholder="Vehicle UUID">
               <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div class="form-group">
-              <label class="form-label" for="service-date">Service date <span class="required">*</span></label>
+              <label class="form-label" for="service-date">Service date <span class="form-required">*</span></label>
               <input id="service-date" name="service_date" class="form-control" type="date" required>
               <p id="service-date-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div class="form-group">
               <label class="form-label" for="mileage">Mileage (km)</label>
-              <input id="mileage" name="mileage" class="form-control" type="number" min="0" step="1" inputmode="numeric" placeholder="Optional">
+              <input id="mileage" name="mileage" class="form-control" type="number" min="0" max="2147483647" step="1" inputmode="numeric" placeholder="Optional">
               <p id="mileage-error" class="form-error hidden" aria-live="polite"></p>
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label" for="description">Description <span class="required">*</span></label>
+            <label class="form-label" for="description">Description <span class="form-required">*</span></label>
             <textarea id="description" name="description" class="form-control" rows="3" required placeholder="Describe the service performed"></textarea>
             <p id="description-error" class="form-error hidden" aria-live="polite"></p>
           </div>
@@ -70,13 +70,13 @@
             <p class="text-sm text-muted">View service records for a specific vehicle (permission required).</p>
           </div>
         </div>
-        <form id="vehicle-lookup-form" class="form-inline" novalidate>
-          <div class="form-group" style="flex:1; min-width:240px;">
+        <form id="vehicle-lookup-form" class="form-inline hidden" method="post" novalidate>
+          <div class="form-group service-lookup-field">
             <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
             <input id="lookup-vehicle-id" class="form-control" type="text" placeholder="Vehicle UUID">
             <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
           </div>
-          <div class="form-actions" style="margin-top:0; align-self:flex-end;">
+          <div class="form-actions service-lookup-actions">
             <button id="lookup-submit-btn" class="btn btn-secondary" type="submit">Load records</button>
           </div>
         </form>
@@ -93,20 +93,23 @@
           <h2 id="edit-record-title" class="modal-title">Edit service record</h2>
           <button type="button" class="btn-icon-only" id="edit-modal-close" aria-label="Close"><span aria-hidden="true">&times;</span></button>
         </div>
-        <form id="edit-record-form" novalidate>
+        <form id="edit-record-form" method="post" novalidate>
           <div class="modal-body">
             <input id="edit-record-id" type="hidden">
             <div class="form-group">
-              <label class="form-label" for="edit-service-date">Service date <span class="required">*</span></label>
-              <input id="edit-service-date" class="form-control" type="date" required>
+              <label class="form-label" for="edit-service-date">Service date <span class="form-required">*</span></label>
+              <input id="edit-service-date" name="service_date" class="form-control" type="date" required>
+              <p id="edit-service-date-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div class="form-group">
               <label class="form-label" for="edit-mileage">Mileage (km)</label>
-              <input id="edit-mileage" class="form-control" type="number" min="0" step="1" inputmode="numeric">
+              <input id="edit-mileage" name="mileage" class="form-control" type="number" min="0" max="2147483647" step="1" inputmode="numeric">
+              <p id="edit-mileage-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div class="form-group">
-              <label class="form-label" for="edit-description">Description <span class="required">*</span></label>
-              <textarea id="edit-description" class="form-control" rows="3" required></textarea>
+              <label class="form-label" for="edit-description">Description <span class="form-required">*</span></label>
+              <textarea id="edit-description" name="description" class="form-control" rows="3" required></textarea>
+              <p id="edit-description-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div id="edit-form-alert" class="hidden" aria-live="polite"></div>
           </div>

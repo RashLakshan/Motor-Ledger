@@ -14,20 +14,7 @@ function buildVehicleLink(vehicleId, plate) {
   return qs ? `vehicle-details.html?${qs}` : "vehicle-details.html";
 }
 
-async function fetchVehicleMap(requests) {
-  const ids = [...new Set((requests || []).map((r) => r.vehicle_id).filter((id) => isValidUuid(String(id || ""))))];
-  const entries = await Promise.all(ids.map(async (id) => {
-    try {
-      const v = await apiClient.get(`/vehicles/${id}`);
-      return [String(id), v];
-    } catch {
-      return [String(id), null];
-    }
-  }));
-  return new Map(entries);
-}
-
-function renderTable(container, requests, vehicleMap) {
+function renderTable(container, requests) {
   container.textContent = "";
   if (!requests.length) {
     renderStateBox(container, { state: "empty", title: "No access requests yet", message: "When you request access to a vehicle's history, it will appear here." });
@@ -50,9 +37,8 @@ function renderTable(container, requests, vehicleMap) {
 
   for (const req of requests) {
     const tr = createEl("tr");
-    const vehicle = vehicleMap.get(String(req.vehicle_id));
-    const plate = vehicle?.plate_number || "";
-    const vehicleLabel = plate ? `${plate}${vehicle?.make ? ` (${vehicle.make} ${vehicle.model || ""})` : ""}` : `Vehicle ID: ${req.vehicle_id}`;
+    const plate = typeof req.plate_number === "string" ? req.plate_number : "";
+    const vehicleLabel = plate || `Vehicle ID: ${req.vehicle_id}`;
     const status = getEffectiveAccessStatus(req.status, req.expires_at);
 
     const tdVehicle = createEl("td"); tdVehicle.setAttribute("data-label", "Vehicle"); tdVehicle.textContent = vehicleLabel;
@@ -60,9 +46,15 @@ function renderTable(container, requests, vehicleMap) {
     const tdCreated = createEl("td", "", formatDateTimeSL(req.created_at)); tdCreated.setAttribute("data-label", "Requested");
     const tdExpiry = createEl("td");
     tdExpiry.setAttribute("data-label", "Access/expiry");
-    tdExpiry.textContent = req.expires_at
-      ? `${formatDateTimeSL(req.expires_at)} (${formatRemainingTime(req.expires_at)})`
-      : (status === "pending" ? "Pending" : "—");
+    if (status === "pending" && req.expires_at) {
+      tdExpiry.textContent = `Request expires ${formatDateTimeSL(req.expires_at)} (${formatRemainingTime(req.expires_at)})`;
+    } else if (status === "approved" && req.expires_at) {
+      tdExpiry.textContent = `Access ends ${formatDateTimeSL(req.expires_at)} (${formatRemainingTime(req.expires_at)})`;
+    } else if (status === "expired") {
+      tdExpiry.textContent = "Expired";
+    } else {
+      tdExpiry.textContent = "—";
+    }
 
     const tdAction = createEl("td"); tdAction.setAttribute("data-label", "Action");
     const link = createEl("a", "btn btn-secondary btn-sm", "View vehicle");
@@ -98,10 +90,12 @@ export async function initMyRequestsPage() {
     renderStateBox(container, { state: "loading", title: "Loading requests", message: "Fetching your access requests..." });
     try {
       const requests = await apiClient.get("/access-requests/my-requests");
-      const list = Array.isArray(requests) ? requests : [];
+      if (!Array.isArray(requests)) {
+        throw new ApiError("The access request response was not in the expected format.", 500);
+      }
+      const list = requests;
       list.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-      const vehicleMap = await fetchVehicleMap(list);
-      renderTable(container, list, vehicleMap);
+      renderTable(container, list);
     } catch (err) {
       renderApiErrorState(container, err, { contextLabel: "access requests", onRetry: load });
     }

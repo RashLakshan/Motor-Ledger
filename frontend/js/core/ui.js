@@ -751,7 +751,7 @@ export function renderApiErrorState(
       title: "Unable to reach server",
       message:
         error?.message ||
-        "Cannot connect to the backend service. Please verify it is running and retry.",
+        "Cannot connect to the backend service. Check that the server is running and your connection/configuration is correct, then try again.",
       actionLabel: onRetry ? "Try again" : "",
       onAction: onRetry,
     });

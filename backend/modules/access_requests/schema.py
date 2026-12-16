@@ -28,7 +28,9 @@ class AccessRequestResponse(AppBaseModel):
 
     id: UUID
     vehicle_id: UUID
+    plate_number: str
     requester_id: UUID
+    requester_name: str | None = None
     owner_id: UUID
     status: AccessRequestStatusEnum
     expires_at: datetime | None = None

@@ -122,6 +122,18 @@ coverage.json
 *.pem
 *.key
 *.crt
+*.cer
+*.der
+*.p8
+*.p12
+*.pfx
+*.p7b
+*.p7c
+*.jks
+*.keystore
+credentials*.json
+secrets*.json
+service-account*.json
 
 # =========================
 # Generated Files
