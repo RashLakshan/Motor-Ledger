@@ -218,6 +218,7 @@ class InspectionRecordService:
         updated_inspection = self.inspection_repo.update_inspection_record(
             inspection,
             **update_data,
+            clear_notes="notes" in update_data and update_data["notes"] is None,
         )
         return self._to_response(updated_inspection)
 

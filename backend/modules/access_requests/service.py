@@ -35,11 +35,14 @@ class AccessRequestService:
     def _to_response(
         access_request: AccessRequest,
         vehicle: Vehicle,
+        requester_name: str | None = None,
     ) -> AccessRequestResponse:
         return AccessRequestResponse(
             id=access_request.id,
             vehicle_id=vehicle.id,
+            plate_number=vehicle.plate_number,
             requester_id=access_request.requester_id,
+            requester_name=requester_name,
             owner_id=access_request.owner_id,
             status=access_request.status,
             expires_at=access_request.expires_at,
@@ -119,7 +122,10 @@ class AccessRequestService:
         """List outgoing access requests submitted by the current user."""
         self.repo.expire_stale_requests(requester_id=current_user.id)
         rows = self.repo.list_by_requester(current_user.id)
-        return [self._to_response(req, veh) for req, veh, _, _ in rows]
+        return [
+            self._to_response(req, vehicle, requester_name)
+            for req, vehicle, requester_name, _ in rows
+        ]
 
     def list_incoming_requests(
         self,
@@ -128,7 +134,10 @@ class AccessRequestService:
         """List incoming access requests where the current user is the target owner."""
         self.repo.expire_stale_requests(owner_id=current_user.id)
         rows = self.repo.list_by_owner(current_user.id)
-        return [self._to_response(req, veh) for req, veh, _, _ in rows]
+        return [
+            self._to_response(req, vehicle, requester_name)
+            for req, vehicle, requester_name, _ in rows
+        ]
 
     def respond_to_request(
         self,
@@ -166,8 +175,8 @@ class AccessRequestService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Access request not found",
             )
-        req, veh, _, _ = enriched
-        return self._to_response(req, veh)
+        req, vehicle, requester_name, _ = enriched
+        return self._to_response(req, vehicle, requester_name)
 
     def has_active_access(
         self,

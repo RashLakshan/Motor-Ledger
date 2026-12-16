@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account profile — Moter-Ledger</title>
+  <link rel="stylesheet" href="./css/variables.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+
+  <main id="main-content" class="container">
+    <div id="page-header-root"></div>
+    <div id="profile-state-box" class="hidden"></div>
+
+    <div id="profile-content" class="profile-layout hidden">
+      <!-- Read-only Registry Identity Card -->
+      <section class="card" aria-labelledby="identity-heading">
+        <div class="card-header">
+          <h2 id="identity-heading">Verified account identity</h2>
+          <div id="identity-status-badge"></div>
+        </div>
+
+        <dl class="identity-dl">
+          <div class="identity-row">
+            <dt class="identity-term">Email address</dt>
+            <dd id="identity-email" class="identity-val">—</dd>
+          </div>
+
+          <div class="identity-row">
+            <dt class="identity-term">Application role</dt>
+            <dd id="identity-role" class="identity-val">—</dd>
+          </div>
+
+          <div id="identity-org-row" class="identity-row hidden">
+            <dt class="identity-term">Organization</dt>
+            <dd id="identity-org" class="identity-val">—</dd>
+          </div>
+
+          <div class="identity-row">
+            <dt class="identity-term">National Identity Card (NIC)</dt>
+            <dd id="identity-nic" class="identity-val text-mono tabular-nums">—</dd>
+          </div>
+
+          <div class="identity-row">
+            <dt class="identity-term">Member since</dt>
+            <dd id="identity-created" class="identity-val tabular-nums">—</dd>
+          </div>
+        </dl>
+
+        <div class="alert alert-info mt-4" role="note">
+          <span class="alert-text">
+            Vehicle ownership is linked by NIC. NIC cannot be edited here because changing it can disconnect your account from your registered vehicles. Contact DMT for verified identity corrections.
+          </span>
+        </div>
+      </section>
+
+      <!-- Contact Details Card (Editable only for public_user / vehicle_owner) -->
+      <section class="card" aria-labelledby="contact-heading">
+        <div class="card-header">
+          <h2 id="contact-heading">Contact details</h2>
+        </div>
+
+        <div id="profile-alert" class="hidden"></div>
+        <div id="institutional-readonly-note" class="alert alert-info hidden" role="note"></div>
+
+        <form id="profile-form" class="auth-stack" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="full_name">
+              Full name <span class="form-required">*</span>
+            </label>
+            <input
+              type="text"
+              id="full_name"
+              name="full_name"
+              class="form-control"
+              maxlength="150"
+              required
+            />
+            <p id="full_name-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="phone">
+              Phone number <span class="form-required">*</span>
+            </label>
+            <input
+              type="tel"
+              id="phone"
+              name="phone"
+              class="form-control"
+              maxlength="20"
+              required
+            />
+            <p id="phone-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="address">
+              Residential address <span class="form-required">*</span>
+            </label>
+            <textarea
+              id="address"
+              name="address"
+              class="form-control"
+              rows="3"
+              required
+            ></textarea>
+            <p id="address-error" class="form-error hidden" aria-live="polite"></p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="nic_readonly">NIC (read-only)</label>
+            <input
+              type="text"
+              id="nic_readonly"
+              class="form-control text-mono"
+              readonly
+              aria-describedby="nic-readonly-hint"
+            />
+            <p id="nic-readonly-hint" class="form-hint">
+              NIC edits require DMT verification and are disabled in self-service profile settings.
+            </p>
+          </div>
+
+          <div id="profile-form-actions" class="form-actions">
+            <button type="submit" id="profile-save-btn" class="btn btn-primary">
+              Save changes
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <div id="footer-root"></div>
+  <script type="module" src="./js/pages/profile.js"></script>
+</body>
+</html>

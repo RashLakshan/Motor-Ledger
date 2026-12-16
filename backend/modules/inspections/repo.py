@@ -40,6 +40,7 @@ class InspectionRecordRepository:
         result=None,
         valid_until=None,
         notes=None,
+        clear_notes: bool = False,
     ) -> InspectionRecord:
         """Update mutable inspection record fields."""
         if inspection_type is not None:
@@ -54,7 +55,9 @@ class InspectionRecordRepository:
         if valid_until is not None:
             inspection_record.valid_until = valid_until
 
-        if notes is not None:
+        if clear_notes:
+            inspection_record.notes = None
+        elif notes is not None:
             inspection_record.notes = notes
 
         self.db.flush()
