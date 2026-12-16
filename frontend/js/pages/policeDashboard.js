@@ -36,6 +36,7 @@ const state = {
   activeHistoryTab: "ownership",
   isSearching: false,
   isSavingAccident: false,
+  deletingAccidentId: null,
   lookupToken: 0,
   initialized: false,
 };
@@ -231,7 +232,7 @@ function bindEvents() {
 
   if (dom.btnCancelEdit) {
     dom.btnCancelEdit.addEventListener("click", () => {
-      // Cancel edit will be implemented in PART 10
+      cancelEditAccident();
     });
   }
 
@@ -477,14 +478,104 @@ async function handleVehicleSearch() {
   }
 }
 
+function toDateTimeLocalValue(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function startEditAccident(record) {
+  if (!dom.accidentForm) return;
+  clearFormErrors(dom.accidentForm);
+  clearAlert(dom.accidentFormBanner);
+
+  if (dom.accidentEditId) dom.accidentEditId.value = record.id || "";
+  if (dom.accidentFormHeading) dom.accidentFormHeading.textContent = "Edit Accident Report";
+  if (dom.btnSaveAccident) dom.btnSaveAccident.textContent = "Save Changes";
+  if (dom.btnCancelEdit) dom.btnCancelEdit.classList.remove("hidden");
+
+  if (dom.accidentIncidentDate) dom.accidentIncidentDate.value = toDateTimeLocalValue(record.incident_date);
+  if (dom.accidentLocation) dom.accidentLocation.value = record.location || "";
+  if (dom.accidentSeverity) dom.accidentSeverity.value = record.severity || "";
+  if (dom.accidentReportNo) dom.accidentReportNo.value = record.police_report_no || "";
+  if (dom.accidentDescription) dom.accidentDescription.value = record.description || "";
+
+  if (dom.accidentFormSection) {
+    dom.accidentFormSection.classList.remove("hidden");
+    dom.accidentFormSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function cancelEditAccident() {
+  if (dom.accidentEditId) dom.accidentEditId.value = "";
+  if (dom.accidentForm) {
+    dom.accidentForm.reset();
+    clearFormErrors(dom.accidentForm);
+  }
+  clearAlert(dom.accidentFormBanner);
+  if (dom.accidentFormHeading) dom.accidentFormHeading.textContent = "Log New Accident";
+  if (dom.btnSaveAccident) dom.btnSaveAccident.textContent = "Save Accident";
+  if (dom.btnCancelEdit) dom.btnCancelEdit.classList.add("hidden");
+  if (!state.currentVehicle && dom.accidentFormSection) {
+    dom.accidentFormSection.classList.add("hidden");
+  }
+}
+
+async function handleDeleteAccident(record, deleteBtn) {
+  if (state.deletingAccidentId) return;
+  const confirmed = window.confirm("Are you sure you want to delete this accident report? This action cannot be undone.");
+  if (!confirmed) return;
+
+  state.deletingAccidentId = record.id;
+  setButtonLoading(deleteBtn, true, "Deleting...");
+
+  try {
+    await apiClient.delete(`/accidents/${record.id}`);
+    showToast("Accident report deleted.", "success");
+
+    if (dom.accidentEditId && dom.accidentEditId.value === record.id) {
+      cancelEditAccident();
+    }
+
+    const refreshes = [loadMyAccidents()];
+    if (state.currentVehicle?.id && state.currentVehicle.id === record.vehicle_id) {
+      refreshes.push(
+        loadHistoryTab(
+          "accidents",
+          `/accidents/vehicle/${state.currentVehicle.id}`,
+          ["Incident Date", "Location", "Severity", "Description"],
+          (r) => [
+            formatDateSL(r.incident_date),
+            r.location,
+            r.severity ? createStatusBadge(r.severity) : "—",
+            r.description,
+          ],
+          "Accident history",
+          state.lookupToken
+        )
+      );
+    }
+    await Promise.all(refreshes);
+  } catch (err) {
+    showToast(getErrorMessage(err, "Failed to delete accident report."), "error");
+  } finally {
+    state.deletingAccidentId = null;
+    setButtonLoading(deleteBtn, false);
+  }
+}
+
 async function handleAccidentSubmit() {
   if (state.isSavingAccident) return;
 
   clearFormErrors(dom.accidentForm);
   clearAlert(dom.accidentFormBanner);
 
+  const editId = dom.accidentEditId ? dom.accidentEditId.value.trim() : "";
+  const isEdit = Boolean(editId);
   const vehicleId = state.currentVehicle?.id;
-  if (!vehicleId) {
+  if (!isEdit && !vehicleId) {
     showAlert(dom.accidentFormBanner, "Please look up and select a vehicle first.", "error");
     return;
   }
@@ -514,8 +605,7 @@ async function handleAccidentSubmit() {
   }
   if (hasError) return;
 
-  const payload = {
-    vehicle_id: vehicleId,
+  const basePayload = {
     incident_date: new Date(incidentDateRaw).toISOString(),
     location,
     severity,
@@ -524,34 +614,47 @@ async function handleAccidentSubmit() {
   };
 
   state.isSavingAccident = true;
-  setButtonLoading(dom.btnSaveAccident, true, "Saving...");
+  setButtonLoading(dom.btnSaveAccident, true, isEdit ? "Updating..." : "Saving...");
 
   try {
-    await apiClient.post("/accidents", payload);
-    showToast("Accident report logged successfully.", "success");
-    if (dom.accidentForm) dom.accidentForm.reset();
+    if (isEdit) {
+      await apiClient.patch(`/accidents/${editId}`, basePayload);
+      showToast("Accident report updated successfully.", "success");
+      cancelEditAccident();
+    } else {
+      await apiClient.post("/accidents", { vehicle_id: vehicleId, ...basePayload });
+      showToast("Accident report logged successfully.", "success");
+      if (dom.accidentForm) dom.accidentForm.reset();
+    }
 
-    await Promise.all([
-      loadHistoryTab(
-        "accidents",
-        `/accidents/vehicle/${vehicleId}`,
-        ["Incident Date", "Location", "Severity", "Description"],
-        (r) => [
-          formatDateSL(r.incident_date),
-          r.location,
-          r.severity ? createStatusBadge(r.severity) : "—",
-          r.description,
-        ],
-        "Accident history",
-        state.lookupToken
-      ),
-      loadMyAccidents(),
-    ]);
+    const refreshes = [loadMyAccidents()];
+    if (state.currentVehicle?.id) {
+      refreshes.push(
+        loadHistoryTab(
+          "accidents",
+          `/accidents/vehicle/${state.currentVehicle.id}`,
+          ["Incident Date", "Location", "Severity", "Description"],
+          (r) => [
+            formatDateSL(r.incident_date),
+            r.location,
+            r.severity ? createStatusBadge(r.severity) : "—",
+            r.description,
+          ],
+          "Accident history",
+          state.lookupToken
+        )
+      );
+    }
+    await Promise.all(refreshes);
   } catch (err) {
     if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
       applyApiValidationErrors(dom.accidentForm, err);
     }
-    showAlert(dom.accidentFormBanner, getErrorMessage(err, "Failed to log accident report."), "error");
+    showAlert(
+      dom.accidentFormBanner,
+      getErrorMessage(err, isEdit ? "Failed to update accident report." : "Failed to log accident report."),
+      "error"
+    );
   } finally {
     state.isSavingAccident = false;
     setButtonLoading(dom.btnSaveAccident, false);
@@ -574,16 +677,25 @@ async function loadMyAccidents() {
     }
 
     const rows = records.map((r) => {
+      const isOwner = Boolean(state.currentUser?.id && String(r.created_by) === String(state.currentUser.id));
       const actionsWrap = createEl("div", "flex-gap");
       const editBtn = createEl("button", "btn btn-secondary btn-sm", "Edit");
       editBtn.type = "button";
-      editBtn.disabled = true;
-      editBtn.title = "Edit will be enabled in PART 10";
+      editBtn.disabled = !isOwner;
+      if (isOwner) {
+        editBtn.addEventListener("click", () => startEditAccident(r));
+      } else {
+        editBtn.title = "Only the reporting officer can edit this record";
+      }
 
       const deleteBtn = createEl("button", "btn btn-danger btn-sm", "Delete");
       deleteBtn.type = "button";
-      deleteBtn.disabled = true;
-      deleteBtn.title = "Delete will be enabled in PART 11";
+      deleteBtn.disabled = !isOwner;
+      if (isOwner) {
+        deleteBtn.addEventListener("click", () => handleDeleteAccident(r, deleteBtn));
+      } else {
+        deleteBtn.title = "Only the reporting officer can delete this record";
+      }
 
       actionsWrap.appendChild(editBtn);
       actionsWrap.appendChild(deleteBtn);
