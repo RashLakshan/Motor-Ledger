@@ -162,11 +162,16 @@ function createSafeTable(headers, rows, captionText = "Police dashboard records"
  */
 function getErrorMessage(err, fallback = "An unexpected error occurred.") {
   if (err instanceof ApiError) {
+    if (err.status === 401) return "Your session has expired. Please sign in again.";
     if (err.status === 403) return "Permission denied.";
     if (err.status === 404) return "Not found.";
+    if (err.status >= 500) return "The service is temporarily unavailable. Please try again shortly.";
+    if (err.status === 0 || err.kind === "network") {
+      return "Could not connect to the service. Check your connection and try again.";
+    }
     return err.message || fallback;
   }
-  return err?.message || fallback;
+  return fallback;
 }
 
 /**
@@ -252,7 +257,9 @@ function setTextById(id, value, fallback = "—") {
 function resetVehicleSections() {
   if (dom.vehicleDetailsSection) dom.vehicleDetailsSection.classList.add("hidden");
   if (dom.vehicleHistorySection) dom.vehicleHistorySection.classList.add("hidden");
-  if (dom.accidentFormSection) dom.accidentFormSection.classList.add("hidden");
+  if (dom.accidentFormSection && !dom.accidentEditId?.value.trim()) {
+    dom.accidentFormSection.classList.add("hidden");
+  }
   clearAlert(dom.vehicleDetailsError);
   if (dom.vehicleRegStatusBadge) dom.vehicleRegStatusBadge.textContent = "";
   setTextById("vehicle-plate-subtitle", "—");
@@ -431,6 +438,7 @@ async function onVehicleFound(vehicleId) {
 async function handleVehicleSearch() {
   if (state.isSearching) return;
 
+  state.lookupToken += 1;
   clearFormErrors(dom.searchForm);
   clearAlert(dom.searchError);
   const rawPlate = dom.searchPlateInput ? dom.searchPlateInput.value : "";
