@@ -20,6 +20,7 @@ import {
   setButtonLoading,
   setFieldError,
   clearFormErrors,
+  applyApiValidationErrors,
 } from "../core/ui.js";
 import {
   formatDateTimeSL,
@@ -34,6 +35,7 @@ const state = {
   currentVehicle: null,
   activeHistoryTab: "ownership",
   isSearching: false,
+  isSavingAccident: false,
   lookupToken: 0,
   initialized: false,
 };
@@ -223,7 +225,7 @@ function bindEvents() {
   if (dom.accidentForm) {
     dom.accidentForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      // Accident create/edit will be implemented in PART 08 & PART 10
+      handleAccidentSubmit();
     });
   }
 
@@ -235,7 +237,7 @@ function bindEvents() {
 
   if (dom.btnRefreshMyAccidents) {
     dom.btnRefreshMyAccidents.addEventListener("click", () => {
-      // My accidents refresh will be implemented in PART 09
+      loadMyAccidents();
     });
   }
 }
@@ -409,6 +411,7 @@ async function onVehicleFound(vehicleId) {
     state.currentVehicle = vehicle;
     renderVehicleDetails(vehicle);
     if (dom.vehicleDetailsContent) dom.vehicleDetailsContent.classList.remove("hidden");
+    if (dom.accidentFormSection) dom.accidentFormSection.classList.remove("hidden");
 
     await loadAllHistoryTabs(vehicleId, requestToken);
   } catch (err) {
@@ -474,6 +477,143 @@ async function handleVehicleSearch() {
   }
 }
 
+async function handleAccidentSubmit() {
+  if (state.isSavingAccident) return;
+
+  clearFormErrors(dom.accidentForm);
+  clearAlert(dom.accidentFormBanner);
+
+  const vehicleId = state.currentVehicle?.id;
+  if (!vehicleId) {
+    showAlert(dom.accidentFormBanner, "Please look up and select a vehicle first.", "error");
+    return;
+  }
+
+  const incidentDateRaw = dom.accidentIncidentDate ? dom.accidentIncidentDate.value.trim() : "";
+  const location = dom.accidentLocation ? dom.accidentLocation.value.trim() : "";
+  const severity = dom.accidentSeverity ? dom.accidentSeverity.value.trim() : "";
+  const reportNo = dom.accidentReportNo ? dom.accidentReportNo.value.trim() : "";
+  const description = dom.accidentDescription ? dom.accidentDescription.value.trim() : "";
+
+  let hasError = false;
+  if (!incidentDateRaw || Number.isNaN(Date.parse(incidentDateRaw))) {
+    setFieldError(dom.accidentIncidentDate, "Valid incident date and time are required.");
+    hasError = true;
+  }
+  if (!location) {
+    setFieldError(dom.accidentLocation, "Location is required.");
+    hasError = true;
+  }
+  if (!severity) {
+    setFieldError(dom.accidentSeverity, "Severity is required.");
+    hasError = true;
+  }
+  if (!description) {
+    setFieldError(dom.accidentDescription, "Description is required.");
+    hasError = true;
+  }
+  if (hasError) return;
+
+  const payload = {
+    vehicle_id: vehicleId,
+    incident_date: new Date(incidentDateRaw).toISOString(),
+    location,
+    severity,
+    description,
+    police_report_no: reportNo || null,
+  };
+
+  state.isSavingAccident = true;
+  setButtonLoading(dom.btnSaveAccident, true, "Saving...");
+
+  try {
+    await apiClient.post("/accidents", payload);
+    showToast("Accident report logged successfully.", "success");
+    if (dom.accidentForm) dom.accidentForm.reset();
+
+    await Promise.all([
+      loadHistoryTab(
+        "accidents",
+        `/accidents/vehicle/${vehicleId}`,
+        ["Incident Date", "Location", "Severity", "Description"],
+        (r) => [
+          formatDateSL(r.incident_date),
+          r.location,
+          r.severity ? createStatusBadge(r.severity) : "—",
+          r.description,
+        ],
+        "Accident history",
+        state.lookupToken
+      ),
+      loadMyAccidents(),
+    ]);
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
+      applyApiValidationErrors(dom.accidentForm, err);
+    }
+    showAlert(dom.accidentFormBanner, getErrorMessage(err, "Failed to log accident report."), "error");
+  } finally {
+    state.isSavingAccident = false;
+    setButtonLoading(dom.btnSaveAccident, false);
+  }
+}
+
+async function loadMyAccidents() {
+  const listEl = document.getElementById("my-accidents-list");
+  if (listEl) listEl.textContent = "";
+  setSectionState("my-accidents", "loading");
+
+  try {
+    const records = await apiClient.get("/accidents/my-accidents");
+    const count = Array.isArray(records) ? records.length : 0;
+    if (dom.myAccidentsCount) dom.myAccidentsCount.textContent = String(count);
+
+    if (!Array.isArray(records) || records.length === 0) {
+      setSectionState("my-accidents", "empty");
+      return;
+    }
+
+    const rows = records.map((r) => {
+      const actionsWrap = createEl("div", "flex-gap");
+      const editBtn = createEl("button", "btn btn-secondary btn-sm", "Edit");
+      editBtn.type = "button";
+      editBtn.disabled = true;
+      editBtn.title = "Edit will be enabled in PART 10";
+
+      const deleteBtn = createEl("button", "btn btn-danger btn-sm", "Delete");
+      deleteBtn.type = "button";
+      deleteBtn.disabled = true;
+      deleteBtn.title = "Delete will be enabled in PART 11";
+
+      actionsWrap.appendChild(editBtn);
+      actionsWrap.appendChild(deleteBtn);
+
+      return [
+        formatDateTimeSL(r.incident_date),
+        r.vehicle_id,
+        r.location,
+        r.severity ? createStatusBadge(r.severity) : "—",
+        r.police_report_no || "—",
+        r.description,
+        actionsWrap,
+      ];
+    });
+
+    if (listEl) {
+      listEl.appendChild(
+        createSafeTable(
+          ["Incident Date", "Vehicle ID", "Location", "Severity", "Report No", "Description", "Actions"],
+          rows,
+          "My logged accidents"
+        )
+      );
+    }
+    setSectionState("my-accidents", "ready");
+  } catch (err) {
+    setSectionState("my-accidents", "error", getErrorMessage(err, "Failed to load your accident reports."));
+  }
+}
+
 /**
  * Initializes the Police Dashboard page.
  */
@@ -500,6 +640,7 @@ async function init() {
 
     state.currentUser = user;
     renderNavbar(user);
+    await loadMyAccidents();
   } catch (err) {
     renderApiErrorState(dom.pageState, err, {
       onAction: () => init(),

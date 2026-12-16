@@ -216,56 +216,65 @@
         <input type="hidden" id="accident-edit-id" value="" />
 
         <div class="form-group">
-          <label for="accident-incident-date">Incident Date &amp; Time</label>
+          <label class="form-label" for="accident-incident-date">Incident Date &amp; Time <span class="form-required">*</span></label>
           <input
             type="datetime-local"
             id="accident-incident-date"
             name="incident_date"
+            class="form-control"
             required
           />
+          <p id="accident-incident-date-error" class="form-error hidden" aria-live="polite"></p>
         </div>
 
         <div class="form-group">
-          <label for="accident-location">Location</label>
+          <label class="form-label" for="accident-location">Location <span class="form-required">*</span></label>
           <input
             type="text"
             id="accident-location"
             name="location"
+            class="form-control"
             placeholder="e.g. Galle Road, Colombo 03"
             required
           />
+          <p id="accident-location-error" class="form-error hidden" aria-live="polite"></p>
         </div>
 
         <div class="form-group">
-          <label for="accident-severity">Severity</label>
-          <select id="accident-severity" name="severity" required>
+          <label class="form-label" for="accident-severity">Severity <span class="form-required">*</span></label>
+          <select id="accident-severity" name="severity" class="form-control" required>
             <option value="">Select severity...</option>
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
             <option value="critical">Critical</option>
           </select>
+          <p id="accident-severity-error" class="form-error hidden" aria-live="polite"></p>
         </div>
 
         <div class="form-group">
-          <label for="accident-report-no">Police Report No (Optional)</label>
+          <label class="form-label" for="accident-report-no">Police Report No (Optional)</label>
           <input
             type="text"
             id="accident-report-no"
             name="police_report_no"
+            class="form-control"
             placeholder="e.g. PR-2026-0412"
           />
+          <p id="accident-report-no-error" class="form-error hidden" aria-live="polite"></p>
         </div>
 
         <div class="form-group form-group-full">
-          <label for="accident-description">Description</label>
+          <label class="form-label" for="accident-description">Description <span class="form-required">*</span></label>
           <textarea
             id="accident-description"
             name="description"
+            class="form-control"
             rows="3"
             placeholder="Describe the incident, damages, and circumstances..."
             required
           ></textarea>
+          <p id="accident-description-error" class="form-error hidden" aria-live="polite"></p>
         </div>
 
         <div class="form-actions form-group-full">
