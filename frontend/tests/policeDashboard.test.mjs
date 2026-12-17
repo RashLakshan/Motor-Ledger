@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { installDomMock } from "./domMock.mjs";
+
+const POLICE_HTML_PATH = path.resolve("Moter-Ledger/frontend/police-dashboard.html");
+const POLICE_JS_PATH = path.resolve("Moter-Ledger/frontend/js/pages/policeDashboard.js");
+
+test("police-dashboard.html includes required shared layout landmarks and form error elements", () => {
+  const html = fs.readFileSync(POLICE_HTML_PATH, "utf8");
+  assert.match(html, /id="navbar-root"/);
+  assert.match(html, /id="main-content"/);
+  assert.match(html, /id="page-header"/);
+  assert.match(html, /id="page-state"/);
+  assert.match(html, /id="footer-root"/);
+  assert.match(html, /Moter-Ledger is an academic prototype/);
+  assert.match(html, /id="search-plate-input-error"/);
+  assert.match(html, /id="accident-incident-date-error"/);
+  assert.match(html, /id="accident-location-error"/);
+  assert.match(html, /id="accident-severity-error"/);
+  assert.match(html, /id="accident-description-error"/);
+});
+
+test("policeDashboard.js enforces police_officer role and uses safe DOM rendering", () => {
+  const js = fs.readFileSync(POLICE_JS_PATH, "utf8");
+  assert.match(js, /requireAuth\(\["police_officer"\]\)/);
+  assert.match(js, /renderPageHeader\(/);
+  assert.match(js, /renderFooter\(\)/);
+  assert.match(js, /renderApiErrorState\(/);
+  assert.doesNotMatch(js, /\.innerHTML\s*=/);
+});
+
+test("policeDashboard.js implements all required backend endpoints and schemas", () => {
+  const js = fs.readFileSync(POLICE_JS_PATH, "utf8");
+  assert.match(js, /\/vehicles\/lookup\?plate_number=/);
+  assert.match(js, /\/vehicles\/\$\{vehicleId\}/);
+  assert.match(js, /\/vehicles\/\$\{vehicleId\}\/ownership-history/);
+  assert.match(js, /\/insurances\/vehicle\/\$\{vehicleId\}/);
+  assert.match(js, /\/service-records\/vehicle\/\$\{vehicleId\}/);
+  assert.match(js, /\/inspections\/vehicle\/\$\{vehicleId\}/);
+  assert.match(js, /\/accidents\/vehicle\/\$\{vehicleId\}/);
+  assert.match(js, /apiClient\.post\("\/accidents"/);
+  assert.match(js, /apiClient\.get\("\/accidents\/my-accidents"\)/);
+  assert.match(js, /apiClient\.patch\(`\/accidents\/\$\{editId\}`/);
+  assert.match(js, /apiClient\.delete\(`\/accidents\/\$\{record\.id\}`\)/);
+});
+
+test("domMock supports safe table and badge DOM construction", () => {
+  const { document } = installDomMock();
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrapper";
+  const table = document.createElement("table");
+  table.className = "data-table";
+  const td = document.createElement("td");
+  td.textContent = "<script>alert(1)</script>";
+  table.appendChild(td);
+  wrap.appendChild(table);
+  document.body.appendChild(wrap);
+
+  assert.equal(td.textContent, "<script>alert(1)</script>");
+  assert.equal(wrap.className, "table-wrapper");
+});
