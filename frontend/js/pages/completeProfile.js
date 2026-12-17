@@ -17,7 +17,6 @@ import {
   renderNavbar,
   renderFooter,
   renderStateBox,
-  renderApiErrorState,
   showAlert,
   clearAlert,
   setFieldError,
@@ -48,6 +47,8 @@ export async function initCompleteProfilePage({
 
   const requestedNext = getRequestedReturnPath();
   const loginUrl = buildAuthRedirectUrl("login.html", requestedNext);
+
+  let submitting = false;
 
   signOutBtn?.addEventListener("click", async () => {
     signOutBtn.disabled = true;
@@ -92,6 +93,16 @@ export async function initCompleteProfilePage({
     try {
       const existing = await fetchCurrentUserProfile({ redirectOn401: false });
       if (existing) {
+        if (existing.is_active === false) {
+          form?.classList.add("hidden");
+          stateBox?.classList.remove("hidden");
+          renderStateBox(stateBox, {
+            state: "permission-denied",
+            title: "Account deactivated",
+            message: "Your account or organization is deactivated. Please contact DMT support.",
+          });
+          return false;
+        }
         navigate(resolvePostAuthUrl(existing.role, requestedNext));
         return false;
       }
@@ -107,6 +118,14 @@ export async function initCompleteProfilePage({
         navigate(loginUrl);
         return false;
       }
+      if (err instanceof ApiError && err.status === 403) {
+        renderStateBox(stateBox, {
+          state: "permission-denied",
+          title: "Account deactivated",
+          message: err.message || "Your account or organization is deactivated. Please contact DMT support.",
+        });
+        return false;
+      }
       if (err instanceof ApiError && err.status === 0) {
         renderStateBox(stateBox, {
           state: "network-error",
@@ -118,19 +137,20 @@ export async function initCompleteProfilePage({
         });
         return false;
       }
-      renderApiErrorState(stateBox, err, {
-        contextLabel: "account profile",
-        onRetry: () => verifyNeedsOnboarding(),
+      renderStateBox(stateBox, {
+        state: err instanceof ApiError && err.status >= 500 ? "server-error" : "network-error",
+        title: "Could not verify your profile",
+        message: err.message || "The profile service is temporarily unavailable. Please try again.",
+        actionLabel: "Try again",
+        onAction: () => verifyNeedsOnboarding(),
       });
       return false;
     }
   }
 
-  const ready = await verifyNeedsOnboarding();
-  if (!ready) return;
-
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitting || form.classList.contains("hidden")) return;
     clearAlert(alertBox);
     clearFormErrors(form);
 
@@ -167,6 +187,7 @@ export async function initCompleteProfilePage({
       return;
     }
 
+    submitting = true;
     setButtonLoading(submitBtn, true, "Saving...");
 
     try {
@@ -230,11 +251,14 @@ export async function initCompleteProfilePage({
         showAlert(alertBox, "Could not complete your profile. Please try again.", "error");
       }
     } finally {
+      submitting = false;
       setButtonLoading(submitBtn, false);
     }
   });
+
+  await verifyNeedsOnboarding();
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initCompleteProfilePage();
 }

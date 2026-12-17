@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Learn how Motor-Ledger supports vehicle identity, owner-approved history access, and accountable vehicle records in Sri Lanka.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#10243a">
+    <title>About | Motor-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <style>
+      .info-page { padding-bottom: var(--space-8); }
+      .info-hero {
+        position: relative;
+        overflow: hidden;
+        padding: clamp(1.5rem, 5vw, 3.5rem);
+        margin-bottom: clamp(2rem, 5vw, 4rem);
+        color: var(--color-text-inverse);
+        background: linear-gradient(135deg, var(--color-navy-900), var(--color-navy-800));
+        border-radius: var(--radius-lg);
+      }
+      .info-hero::after {
+        position: absolute;
+        right: -3rem;
+        bottom: 2.5rem;
+        width: min(38%, 26rem);
+        height: 3px;
+        background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
+        content: "";
+      }
+      .info-hero h1 { max-width: 18ch; margin: var(--space-3) 0; color: inherit; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.1; }
+      .info-hero p { max-width: 65ch; margin-bottom: var(--space-5); color: #d5e2ec; }
+      .info-eyebrow { display: inline-flex; min-height: 44px; align-items: center; gap: var(--space-2); color: var(--color-accent); font-weight: 700; }
+      .info-eyebrow svg { width: 1.25rem; height: 1.25rem; }
+      .info-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+      .info-actions .btn { min-height: var(--touch-target-min); }
+      .info-section { margin-top: clamp(2rem, 5vw, 4rem); }
+      .info-section > header { max-width: 68ch; margin-bottom: var(--space-5); }
+      .info-section > header p { margin-top: var(--space-2); color: var(--color-text-muted); }
+      .principle-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+      .principle-card, .role-card, .module-row {
+        min-width: 0;
+        padding: var(--space-5);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-sm);
+      }
+      .principle-card { border-top: 3px solid var(--color-accent); }
+      .principle-card svg { width: 1.5rem; height: 1.5rem; margin-bottom: var(--space-3); color: var(--color-primary); }
+      .principle-card p, .role-card p, .module-row p { margin: var(--space-2) 0 0; color: var(--color-text-muted); }
+      .ledger-timeline { position: relative; display: grid; gap: var(--space-3); padding: 0; margin: 0; list-style: none; }
+      .ledger-timeline::before { position: absolute; top: 1.75rem; bottom: 1.75rem; left: 1.25rem; width: 3px; background: linear-gradient(var(--color-primary), var(--color-accent)); content: ""; }
+      .ledger-step { position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+      .ledger-step-marker { z-index: 1; display: grid; width: 2.5rem; height: 2.5rem; place-items: center; color: var(--color-navy-900); background: var(--color-accent); border: 4px solid var(--color-bg); border-radius: 50%; font-weight: 700; }
+      .ledger-step-copy { min-width: 0; padding: var(--space-4) var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+      .ledger-step-copy p { margin: var(--space-1) 0 0; color: var(--color-text-muted); }
+      .role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+      .role-card { padding: var(--space-4); }
+      .role-card h3 { font-size: var(--text-base); }
+      .module-list { display: grid; gap: var(--space-3); }
+      .module-row { display: grid; grid-template-columns: minmax(9rem, .6fr) minmax(0, 1.4fr); align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); }
+      .module-row h3 { font-size: var(--text-base); }
+      .module-row p { margin: 0; }
+      .closing-band { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: clamp(1.25rem, 4vw, 2rem); margin-top: clamp(2rem, 5vw, 4rem); color: var(--color-text-inverse); background: var(--color-navy-900); border-radius: var(--radius-lg); border-bottom: 4px solid var(--color-accent); }
+      .closing-band h2 { color: inherit; }
+      .closing-band p { margin-top: var(--space-2); color: #d5e2ec; }
+      .closing-band .info-actions { flex: 0 0 auto; }
+      @media (max-width: 800px) {
+        .principle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .closing-band { align-items: flex-start; flex-direction: column; }
+      }
+      @media (max-width: 560px) {
+        .info-hero::after { right: -1rem; bottom: 1.25rem; width: 42%; }
+        .principle-grid, .role-grid { grid-template-columns: minmax(0, 1fr); }
+        .module-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+        .ledger-step { gap: var(--space-3); }
+        .ledger-step-copy { padding: var(--space-3); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+    <main id="main-content" class="container info-page">
+      <section class="info-hero" aria-labelledby="about-title">
+        <div class="info-eyebrow"><span id="about-shield-icon"></span>About Motor-Ledger</div>
+        <h1 id="about-title">One trusted identity for every vehicle.</h1>
+        <p>Motor-Ledger brings vehicle registration, ownership, and service history into a consent-based digital record. People can check a public summary, while full history stays under the vehicle owner's control.</p>
+        <div class="info-actions">
+          <a class="btn btn-primary" href="index.html">Search a vehicle</a>
+          <a class="btn btn-outline-light" href="contact.html">Contact us</a>
+        </div>
+      </section>
+
+      <section class="info-section" aria-labelledby="principles-title">
+        <header><h2 id="principles-title">Why Motor-Ledger</h2><p>A clear vehicle record depends on privacy, consent, and accountability at every step.</p></header>
+        <div class="principle-grid">
+          <article class="principle-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><h3>Consent-based access</h3><p>Owners approve or reject each full-history request. Approved access lasts 24 hours; unanswered requests expire after 7 days.</p></article>
+          <article class="principle-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><h3>Privacy by design</h3><p>Searching a registration plate shows summary details only. Public search never reveals owner identity or private history.</p></article>
+          <article class="principle-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M12 8v4l3 2"/></svg><h3>Role accountability</h3><p>Each professional provider maintains records for its own module. DMT manages vehicle registrations and ownership transfers.</p></article>
+        </div>
+      </section>
+
+      <section class="info-section" aria-labelledby="how-title">
+        <header><h2 id="how-title">How it works</h2><p>Each entry builds on the vehicle's identity, while access to private history remains with its current owner.</p></header>
+        <ol class="ledger-timeline">
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">01</span><div class="ledger-step-copy"><h3>Vehicle registered</h3><p>DMT records the vehicle registration details.</p></div></li>
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">02</span><div class="ledger-step-copy"><h3>Ownership recorded</h3><p>Ownership and transfers are recorded in the vehicle ledger.</p></div></li>
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">03</span><div class="ledger-step-copy"><h3>Records maintained</h3><p>Insurance, service, inspection, and accident records are maintained by their respective professionals.</p></div></li>
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">04</span><div class="ledger-step-copy"><h3>Public summary searched</h3><p>Anyone can search by registration plate to see summary details only.</p></div></li>
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">05</span><div class="ledger-step-copy"><h3>Owner decides on a request</h3><p>The current owner can approve or reject a request for full history. Unanswered requests expire after 7 days.</p></div></li>
+          <li class="ledger-step"><span class="ledger-step-marker" aria-hidden="true">06</span><div class="ledger-step-copy"><h3>Approved access expires</h3><p>When approved, the requester can access full history for 24 hours.</p></div></li>
+        </ol>
+      </section>
+
+      <section class="info-section" aria-labelledby="roles-title">
+        <header><h2 id="roles-title">Who uses Motor-Ledger</h2><p>Each role has a defined part in keeping the vehicle record useful and accountable.</p></header>
+        <div class="role-grid">
+          <article class="role-card"><h3>Public user</h3><p>Searches a vehicle plate for summary details and can request access to its history.</p></article>
+          <article class="role-card"><h3>Vehicle owner</h3><p>Reviews and approves or rejects requests for full vehicle history.</p></article>
+          <article class="role-card"><h3>Police officer</h3><p>Maintains accident records in the police module.</p></article>
+          <article class="role-card"><h3>Insurance provider</h3><p>Maintains the vehicle's insurance records.</p></article>
+          <article class="role-card"><h3>Service provider</h3><p>Maintains the vehicle's service records.</p></article>
+          <article class="role-card"><h3>Inspection provider</h3><p>Maintains the vehicle's inspection records.</p></article>
+          <article class="role-card"><h3>DMT admin</h3><p>Manages vehicle registrations and ownership transfers.</p></article>
+        </div>
+      </section>
+
+      <section class="info-section" aria-labelledby="ledger-title">
+        <header><h2 id="ledger-title">What the ledger holds</h2><p>A vehicle identity connects the record types maintained across the platform.</p></header>
+        <div class="module-list">
+          <article class="module-row"><h3>Ownership</h3><p>Registration and ownership transfer records.</p></article>
+          <article class="module-row"><h3>Insurance</h3><p>Insurance records maintained by insurance providers.</p></article>
+          <article class="module-row"><h3>Service</h3><p>Service records maintained by service providers.</p></article>
+          <article class="module-row"><h3>Inspections</h3><p>Inspection records maintained by inspection providers.</p></article>
+          <article class="module-row"><h3>Accidents</h3><p>Accident history maintained in the police module.</p></article>
+        </div>
+      </section>
+
+      <section class="closing-band" aria-labelledby="about-next-title">
+        <div><h2 id="about-next-title">Start with a vehicle's public summary</h2><p>Search by plate, then follow the owner's decision process for private history.</p></div>
+        <div class="info-actions"><a class="btn btn-primary" href="index.html">Search a vehicle</a><a class="btn btn-outline-light" href="signup.html">Create an account</a></div>
+      </section>
+    </main>
+    <div id="footer-root"></div>
+    <script type="module" src="./js/pages/about.js"></script>
+  </body>
+</html>

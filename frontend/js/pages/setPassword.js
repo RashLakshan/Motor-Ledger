@@ -6,6 +6,7 @@
  */
 import {
   getSession,
+  signOut,
   updateUserPassword,
   onAuthStateChange,
   getAuthErrorMessage,
@@ -108,6 +109,8 @@ export async function initSetPasswordPage({
   const toggleNewBtn = document.getElementById("toggle-new-password-btn");
   const toggleConfirmBtn = document.getElementById("toggle-confirm-password-btn");
   const submitBtn = document.getElementById("setpw-submit-btn");
+  const retryBtn = document.getElementById("setpw-retry-btn");
+  const signOutBtn = document.getElementById("setpw-signout-btn");
 
   const strengthElements = {
     bars: [
@@ -122,6 +125,9 @@ export async function initSetPasswordPage({
   };
 
   const requestedNext = getRequestedReturnPath();
+  const loginUrl = buildAuthRedirectUrl("login.html", requestedNext);
+  let submitting = false;
+  let passwordUpdated = false;
 
   wirePasswordToggle(toggleNewBtn, newPasswordInput);
   wirePasswordToggle(toggleConfirmBtn, confirmPasswordInput);
@@ -200,9 +206,68 @@ export async function initSetPasswordPage({
     badgeMount.appendChild(createBadge("Invitation verified", "success", "check-circle"));
   }
 
+  async function verifyUpdatedProfile() {
+    try {
+      const user = await fetchCurrentUserProfile({ redirectOn401: false });
+      if (!user) {
+        navigate(buildAuthRedirectUrl("complete-profile.html", requestedNext));
+        return;
+      }
+      if (user.is_active === false) {
+        form?.classList.add("hidden");
+        stateBox?.classList.remove("hidden");
+        renderStateBox(stateBox, {
+          state: "permission-denied", title: "Account deactivated",
+          message: "Your password was set, but your account or organization is deactivated. Please contact DMT support.",
+        });
+        retryBtn?.classList.add("hidden");
+        signOutBtn?.classList.remove("hidden");
+        return;
+      }
+      navigate(resolvePostAuthUrl(user.role, requestedNext));
+    } catch (err) {
+      form?.classList.add("hidden");
+      stateBox?.classList.remove("hidden");
+      if (err instanceof ApiError && err.status === 401) {
+        renderStateBox(stateBox, {
+          state: "expired-access", title: "Sign in to continue",
+          message: "Your password may already have been set, but this session expired. Sign in to continue.",
+          actionLabel: "Go to sign in", actionHref: loginUrl,
+        });
+        retryBtn?.classList.add("hidden");
+      } else if (err instanceof ApiError && err.status === 403) {
+        renderStateBox(stateBox, {
+          state: "permission-denied", title: "Account deactivated",
+          message: "Your password was set, but your account or organization is deactivated. Please contact DMT support.",
+        });
+        retryBtn?.classList.add("hidden");
+        signOutBtn?.classList.remove("hidden");
+      } else {
+        renderStateBox(stateBox, {
+          state: "network-error", title: "Password set; verification pending",
+          message: "Your password was set successfully, but we could not verify your profile. Retry profile verification or sign in.",
+        });
+        retryBtn?.classList.remove("hidden");
+        signOutBtn?.classList.remove("hidden");
+      }
+    }
+  }
+
+  retryBtn?.addEventListener("click", async () => {
+    retryBtn.disabled = true;
+    await verifyUpdatedProfile();
+    retryBtn.disabled = false;
+  });
+  signOutBtn?.addEventListener("click", async () => {
+    signOutBtn.disabled = true;
+    await signOut().catch(() => {});
+    navigate(loginUrl);
+  });
+
   form?.classList.remove("hidden");
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitting || passwordUpdated || form.classList.contains("hidden")) return;
     clearAlert(alertBox);
     clearFormErrors(form);
 
@@ -231,29 +296,25 @@ export async function initSetPasswordPage({
       return;
     }
 
+    submitting = true;
     setButtonLoading(submitBtn, true, "Activating...");
 
     try {
       await updateUserPassword(newPassword);
-
-      const user = await fetchCurrentUserProfile({ redirectOn401: false });
-      if (!user) {
-        navigate(buildAuthRedirectUrl("complete-profile.html", requestedNext));
-        return;
-      }
-      if (user.is_active === false) {
-        showAlert(
-          alertBox,
-          "Your account is currently deactivated. Contact DMT support.",
-          "error"
-        );
-        return;
-      }
-      navigate(resolvePostAuthUrl(user.role, requestedNext));
+      passwordUpdated = true;
+      await verifyUpdatedProfile();
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          showExpiredInviteState();
+          form?.classList.add("hidden");
+          stateBox?.classList.remove("hidden");
+          renderStateBox(stateBox, {
+            state: "expired-access", title: "Sign in to continue",
+            message: passwordUpdated
+              ? "Your password may already have been set, but this session expired. Sign in to continue."
+              : "Your invitation session expired. Request a new invitation or sign in if you already set your password.",
+            actionLabel: "Go to sign in", actionHref: loginUrl,
+          });
         } else {
           showAlert(alertBox, err.message || "Unable to verify account.", "error");
         }
@@ -266,12 +327,14 @@ export async function initSetPasswordPage({
         }
       }
     } finally {
+      submitting = false;
       setButtonLoading(submitBtn, false);
+      if (passwordUpdated) submitBtn.disabled = true;
     }
   });
   if (submitBtn) submitBtn.disabled = false;
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initSetPasswordPage();
 }

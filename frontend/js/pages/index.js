@@ -1,4 +1,5 @@
 import { apiClient } from "../core/apiClient.js";
+import { getSession } from "../core/supabaseClient.js";
 import {
   buildAuthRedirectUrl,
   isValidUuid,
@@ -127,7 +128,7 @@ function historyLoginHref(vehicle) {
   return buildAuthRedirectUrl("login.html", `vehicle-details.html?${next.toString()}`);
 }
 
-function renderVehicleResult(container, vehicle) {
+function renderVehicleResult(container, vehicle, hasSession) {
   container.textContent = "";
   const card = createEl("article", "card vehicle-result");
   const heading = createEl("div", "vehicle-result-heading");
@@ -167,17 +168,22 @@ function renderVehicleResult(container, vehicle) {
 
   const href = historyLoginHref(vehicle);
   if (href) {
+    const id = typeof vehicle?.id === "string" ? vehicle.id.trim() : "";
+    const plateNumber = cleanPlate(vehicle?.plate_number);
+    const vehicleHref = `vehicle-details.html?${new URLSearchParams({ id, plate: plateNumber }).toString()}`;
     const accessNote = createEl("div", "vehicle-access-note");
     accessNote.appendChild(createEl("h3", "", "Request access to full history"));
     accessNote.appendChild(
       createEl(
         "p",
         "",
-        "Sign in to request time-limited access. The current vehicle owner must approve your request before private history can be viewed."
+        hasSession
+          ? "Open the vehicle details to review the summary and request time-limited access. The current vehicle owner must approve your request before private history can be viewed."
+          : "Sign in to request time-limited access. The current vehicle owner must approve your request before private history can be viewed."
       )
     );
-    const link = createEl("a", "btn btn-secondary", "Sign in to request access");
-    link.href = href;
+    const link = createEl("a", "btn btn-secondary", hasSession ? "View vehicle and request access" : "Sign in to request access");
+    link.href = hasSession ? vehicleHref : href;
     accessNote.appendChild(link);
     card.appendChild(accessNote);
   }
@@ -186,7 +192,7 @@ function renderVehicleResult(container, vehicle) {
 }
 
 /** Initializes the anonymous public vehicle plate lookup page. */
-export function initPublicSearchPage({ api = apiClient } = {}) {
+export function initPublicSearchPage({ api = apiClient, session = getSession } = {}) {
   const form = document.getElementById("plate-search-form");
   const input = document.getElementById("plate-number");
   const submit = document.getElementById("plate-search-submit");
@@ -194,6 +200,9 @@ export function initPublicSearchPage({ api = apiClient } = {}) {
   if (!form || !input || !submit || !result) return null;
 
   let inFlight = false;
+  let displayedPlate = "";
+  let displayedVehicle = null;
+  let hasSession = false;
   renderNavbar(null, { layout: "top" });
   renderFooter();
   renderStateBox(result, {
@@ -201,6 +210,26 @@ export function initPublicSearchPage({ api = apiClient } = {}) {
     title: "Ready to search",
     message: "Enter a registration plate above to view its public vehicle summary.",
   });
+
+  function showReadyState() {
+    displayedPlate = "";
+    displayedVehicle = null;
+    renderStateBox(result, {
+      state: "empty",
+      title: "Ready to search",
+      message: "Enter a registration plate above to view its public vehicle summary.",
+    });
+  }
+
+  function updateSearchUrl(plate) {
+    try {
+      if (typeof window !== "undefined" && window.history?.replaceState && window.location?.pathname) {
+        window.history.replaceState({}, "", `${window.location.pathname}?plate=${encodeURIComponent(plate)}`);
+      }
+    } catch {
+      // URL updates are optional in non-browser and test environments.
+    }
+  }
 
   async function search() {
     if (inFlight) return;
@@ -218,6 +247,7 @@ export function initPublicSearchPage({ api = apiClient } = {}) {
     }
 
     setFieldError(input, "");
+    displayedPlate = plate;
     inFlight = true;
     setButtonLoading(submit, true, "Searching…");
     result.setAttribute("aria-busy", "true");
@@ -233,13 +263,31 @@ export function initPublicSearchPage({ api = apiClient } = {}) {
         params: { plate_number: plate },
       });
       const vehicle = projectPublicVehicle(response);
-      renderVehicleResult(result, vehicle);
+      if (cleanPlate(input.value) !== plate) {
+        showReadyState();
+        return;
+      }
+      if (cleanPlate(vehicle.plate_number) !== plate) {
+        throw Object.assign(new Error("Invalid public lookup response"), { kind: "server", status: 500 });
+      }
+      displayedPlate = plate;
+      displayedVehicle = vehicle;
+      renderVehicleResult(result, vehicle, hasSession);
+      updateSearchUrl(plate);
     } catch (error) {
+      if (cleanPlate(input.value) !== plate) {
+        showReadyState();
+        return;
+      }
       const state = publicSearchError(error);
+      const retryable = Number(error?.status || 0) === 0 || Number(error?.status || 0) >= 500 || error?.kind === "network";
       const box = renderStateBox(result, {
         ...state,
         state: state.state === "server-error" ? "network-error" : state.state,
+        actionLabel: retryable ? "Try again" : "",
+        onAction: retryable ? () => search() : null,
       });
+      displayedPlate = plate;
       if (state.state === "server-error") {
         box?.classList.add("state-box-server-error");
       }
@@ -254,7 +302,28 @@ export function initPublicSearchPage({ api = apiClient } = {}) {
     event.preventDefault();
     void search();
   });
-  input.addEventListener("input", () => setFieldError(input, ""));
+  input.addEventListener("input", () => {
+    setFieldError(input, "");
+    if (displayedPlate && cleanPlate(input.value) !== displayedPlate) showReadyState();
+  });
+
+  Promise.resolve().then(() => session()).then((currentSession) => {
+    hasSession = Boolean(currentSession?.access_token);
+    if (displayedVehicle && displayedPlate && cleanPlate(input.value) === displayedPlate) {
+      renderVehicleResult(result, displayedVehicle, hasSession);
+    }
+  }).catch(() => { hasSession = false; });
+
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const deepLinkPlate = cleanPlate(params.get("plate") || "");
+    if (isValidPlateNumber(deepLinkPlate)) {
+      input.value = deepLinkPlate;
+      void search();
+    }
+  } catch {
+    // Deep links are optional when URL APIs are unavailable.
+  }
 
   return { search };
 }

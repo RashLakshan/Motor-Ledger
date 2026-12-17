@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Contact Motor-Ledger about accounts, access requests, or vehicle records in Sri Lanka.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#10243a">
+    <title>Contact | Motor-Ledger</title>
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <style>
+      .contact-page { padding-bottom: var(--space-8); }
+      .contact-hero { padding: clamp(1.5rem, 5vw, 3rem); margin-bottom: clamp(1.5rem, 4vw, 3rem); color: var(--color-text-inverse); background: linear-gradient(135deg, var(--color-navy-900), var(--color-navy-800)); border-radius: var(--radius-lg); border-bottom: 4px solid var(--color-accent); }
+      .contact-hero h1 { margin: var(--space-2) 0; color: inherit; font-size: clamp(2rem, 5vw, 3rem); }
+      .contact-hero p { max-width: 62ch; color: #d5e2ec; }
+      .contact-eyebrow { display: inline-flex; min-height: 44px; align-items: center; color: var(--color-accent); font-weight: 700; }
+      .contact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+      .contact-card { min-width: 0; padding: var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+      .contact-card-icon { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; margin-bottom: var(--space-3); color: var(--color-navy-900); background: var(--color-accent); border-radius: var(--radius-md); }
+      .contact-card-icon svg { width: 1.35rem; height: 1.35rem; }
+      .contact-card h2 { font-size: var(--text-lg); }
+      .contact-card p { min-height: 2.5em; margin: var(--space-2) 0 var(--space-3); color: var(--color-text-muted); overflow-wrap: anywhere; }
+      .contact-card-link { display: inline-flex; min-height: var(--touch-target-min); align-items: center; color: var(--color-primary); font-weight: 700; overflow-wrap: anywhere; }
+      .contact-content-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(16rem, .8fr); gap: var(--space-5); align-items: start; margin-top: clamp(2rem, 5vw, 4rem); }
+      .contact-panel { min-width: 0; padding: clamp(1rem, 3vw, 1.75rem); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+      .contact-panel > p { margin: var(--space-2) 0 var(--space-4); color: var(--color-text-muted); }
+      .contact-form { display: grid; gap: var(--space-3); }
+      .contact-form .form-actions { margin-top: var(--space-1); }
+      .contact-form .btn { min-height: var(--touch-target-min); }
+      .contact-helper { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+      .contact-faq { display: grid; gap: var(--space-2); }
+      .contact-faq details { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+      .contact-faq summary { display: flex; min-height: var(--touch-target-min); align-items: center; padding: var(--space-3) var(--space-4); color: var(--color-text-main); font-weight: 700; cursor: pointer; }
+      .contact-faq summary:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+      .contact-faq details p { padding: 0 var(--space-4) var(--space-4); margin: 0; color: var(--color-text-muted); }
+      .contact-cta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5); margin-top: var(--space-6); background: var(--color-mist-surface); border-left: 4px solid var(--color-accent); border-radius: var(--radius-md); }
+      .contact-cta p { margin-top: var(--space-1); color: var(--color-text-muted); }
+      .contact-cta .btn { min-height: var(--touch-target-min); flex: 0 0 auto; }
+      @media (max-width: 800px) {
+        .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .contact-content-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+      @media (max-width: 560px) {
+        .contact-grid { grid-template-columns: minmax(0, 1fr); }
+        .contact-card p { min-height: 0; }
+        .contact-cta { align-items: flex-start; flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="navbar-root"></div>
+    <main id="main-content" class="container contact-page">
+      <header class="contact-hero">
+        <span class="contact-eyebrow">Contact</span>
+        <h1>How can we help?</h1>
+        <p>Get in touch with questions about accounts, access requests, or vehicle records.</p>
+      </header>
+
+      <section aria-label="Contact options" class="contact-grid">
+        <article class="contact-card">
+          <span id="contact-phone-icon" class="contact-card-icon"></span>
+          <h2>Hotline</h2><p>1919</p><a class="contact-card-link" href="tel:1919">Call the Motor-Ledger hotline</a>
+        </article>
+        <article class="contact-card">
+          <span id="contact-mail-icon" class="contact-card-icon"></span>
+          <h2>Email</h2><p>motorledger@gmail.com</p><a class="contact-card-link" href="mailto:motorledger@gmail.com">Email Motor-Ledger</a>
+        </article>
+        <article class="contact-card">
+          <span id="contact-map-icon" class="contact-card-icon"></span>
+          <h2>Location</h2><p>View the location on Google Maps.</p><a class="contact-card-link" href="https://maps.app.goo.gl/963pqP7caa5mRt4n8?g_st=ic" target="_blank" rel="noopener">Open in Google Maps</a>
+        </article>
+      </section>
+
+      <div class="contact-content-grid">
+        <section class="contact-panel" aria-labelledby="message-title">
+          <h2 id="message-title">Send us a message</h2>
+          <p>Complete the form to prepare an email in your email app. It will not be sent until you choose to send it there.</p>
+          <form id="contact-form" class="contact-form" novalidate>
+            <div class="form-group">
+              <label for="contact-name">Name</label>
+              <input class="form-control" id="contact-name" name="name" type="text" autocomplete="name" required maxlength="120" aria-describedby="contact-name-error">
+              <p id="contact-name-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label for="contact-email">Email</label>
+              <input class="form-control" id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" aria-describedby="contact-email-error">
+              <p id="contact-email-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label for="contact-topic">Topic</label>
+              <select class="form-control" id="contact-topic" name="topic" required aria-describedby="contact-topic-error">
+                <option value="">Choose a topic</option>
+                <option>Account help</option>
+                <option>Access request</option>
+                <option>Vehicle record correction</option>
+                <option>Partnership</option>
+                <option>Other</option>
+              </select>
+              <p id="contact-topic-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-group">
+              <label for="contact-message">Message</label>
+              <textarea class="form-control" id="contact-message" name="message" rows="5" required maxlength="5000" aria-describedby="contact-message-error"></textarea>
+              <p id="contact-message-error" class="form-error hidden" aria-live="polite"></p>
+            </div>
+            <div class="form-actions"><button class="btn btn-primary" type="submit">Compose email</button></div>
+            <p class="contact-helper">This opens your email app with a draft. Review it and send it from there.</p>
+          </form>
+        </section>
+
+        <section aria-labelledby="faq-title">
+          <h2 id="faq-title">Before you contact us</h2>
+          <div class="contact-faq">
+            <details><summary>What can a public vehicle search show?</summary><p>Public plate search shows summary details only. It does not show owner identity or private history.</p></details>
+            <details><summary>How does approved history access work?</summary><p>The current owner can approve or reject a request. Approved access lasts 24 hours. If a request is unanswered, it expires after 7 days.</p></details>
+            <details><summary>Who can correct a vehicle record?</summary><p>The provider organisation that created a record can correct it. DMT manages registration and ownership records.</p></details>
+            <details><summary>What should I include in a support email?</summary><p>Include the registration plate and the email address on your account if relevant. Never include passwords or a full NIC number.</p></details>
+          </div>
+        </section>
+      </div>
+
+      <section class="contact-cta" aria-label="Explore Motor-Ledger">
+        <div><h2>Explore Motor-Ledger</h2><p>Look up a public vehicle summary or learn more about the platform.</p></div>
+        <div class="info-actions"><a class="btn btn-primary" href="index.html">Search a vehicle</a><a class="btn btn-secondary" href="about.html">About</a></div>
+      </section>
+    </main>
+    <div id="footer-root"></div>
+    <script type="module" src="./js/pages/contact.js"></script>
+  </body>
+</html>

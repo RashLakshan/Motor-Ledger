@@ -1,6 +1,6 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
-import { requireAuth, getHomeUrlForRole } from "../core/authGuard.js";
-import { formatDateTimeSL, formatRemainingTime, getEffectiveAccessStatus, isValidUuid } from "../core/formatters.js";
+import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
+import { formatDateTimeSL, formatRemainingTime, getEffectiveAccessStatus } from "../core/formatters.js";
 import { createEl, createStatusBadge, renderApiErrorState, renderFooter, renderNavbar, renderPageHeader, renderStateBox, setButtonLoading } from "../core/ui.js";
 
 function q(id) { return document.getElementById(id); }
@@ -17,7 +17,13 @@ function buildVehicleLink(vehicleId, plate) {
 function renderTable(container, requests) {
   container.textContent = "";
   if (!requests.length) {
-    renderStateBox(container, { state: "empty", title: "No access requests yet", message: "When you request access to a vehicle's history, it will appear here." });
+    renderStateBox(container, {
+      state: "empty",
+      title: "No access requests yet",
+      message: "When you request access to a vehicle's history, it will appear here.",
+      actionLabel: "Search a vehicle",
+      actionHref: "index.html",
+    });
     return;
   }
 
@@ -38,7 +44,7 @@ function renderTable(container, requests) {
   for (const req of requests) {
     const tr = createEl("tr");
     const plate = typeof req.plate_number === "string" ? req.plate_number : "";
-    const vehicleLabel = plate || `Vehicle ID: ${req.vehicle_id}`;
+    const vehicleLabel = plate || "Vehicle plate unavailable";
     const status = getEffectiveAccessStatus(req.status, req.expires_at);
 
     const tdVehicle = createEl("td"); tdVehicle.setAttribute("data-label", "Vehicle"); tdVehicle.textContent = vehicleLabel;
@@ -57,7 +63,7 @@ function renderTable(container, requests) {
     }
 
     const tdAction = createEl("td"); tdAction.setAttribute("data-label", "Action");
-    const link = createEl("a", "btn btn-secondary btn-sm", "View vehicle");
+    const link = createEl("a", "btn btn-secondary btn-sm", status === "approved" ? "View history" : "View vehicle");
     link.href = buildVehicleLink(req.vehicle_id, plate);
     tdAction.appendChild(link);
 
@@ -69,8 +75,8 @@ function renderTable(container, requests) {
   container.appendChild(wrap);
 }
 
-export async function initMyRequestsPage() {
-  const user = await requireAuth(["public_user", "vehicle_owner"], {
+export async function initMyRequestsPage({ api = apiClient, auth = requireAuth } = {}) {
+  const user = await auth(["public_user", "vehicle_owner"], {
     onForbidden: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "my requests" }),
     onError: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "my requests", onRetry: () => window.location.reload() }),
   });
@@ -85,30 +91,46 @@ export async function initMyRequestsPage() {
 
   const container = q("requests-state");
   const refreshBtn = q("refresh-btn");
+  let loadRevision = 0;
+  let refreshLoadCount = 0;
+  let hasLoadedData = false;
 
-  async function load() {
-    renderStateBox(container, { state: "loading", title: "Loading requests", message: "Fetching your access requests..." });
+  async function load({ fromRefresh = false } = {}) {
+    const revision = ++loadRevision;
+    if (fromRefresh) {
+      refreshLoadCount += 1;
+      if (refreshLoadCount === 1) setButtonLoading(refreshBtn, true, "Refreshing...");
+    }
+    if (!hasLoadedData) {
+      renderStateBox(container, { state: "loading", title: "Loading requests", message: "Fetching your access requests..." });
+    }
     try {
-      const requests = await apiClient.get("/access-requests/my-requests");
+      const requests = await api.get("/access-requests/my-requests");
+      if (revision !== loadRevision) return;
       if (!Array.isArray(requests)) {
         throw new ApiError("The access request response was not in the expected format.", 500);
       }
       const list = requests;
       list.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
       renderTable(container, list);
+      hasLoadedData = true;
     } catch (err) {
-      renderApiErrorState(container, err, { contextLabel: "access requests", onRetry: load });
+      if (revision === loadRevision) {
+        renderApiErrorState(container, err, { contextLabel: "access requests", onRetry: () => load() });
+      }
+    } finally {
+      if (fromRefresh) {
+        refreshLoadCount -= 1;
+        if (refreshLoadCount === 0) setButtonLoading(refreshBtn, false);
+      }
     }
   }
 
-  refreshBtn?.addEventListener("click", async () => {
-    setButtonLoading(refreshBtn, true, "Refreshing...");
-    try { await load(); } finally { setButtonLoading(refreshBtn, false); }
-  });
+  refreshBtn?.addEventListener("click", () => load({ fromRefresh: true }));
 
   await load();
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initMyRequestsPage();
 }

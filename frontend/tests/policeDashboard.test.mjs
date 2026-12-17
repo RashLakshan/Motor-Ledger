@@ -14,7 +14,8 @@ test("police-dashboard.html includes required shared layout landmarks and form e
   assert.match(html, /id="page-header"/);
   assert.match(html, /id="page-state"/);
   assert.match(html, /id="footer-root"/);
-  assert.match(html, /Moter-Ledger is an academic prototype/);
+  assert.match(html, /<title>Police dashboard \| Motor-Ledger<\/title>/);
+  assert.doesNotMatch(html, /academic prototype|not an official/i);
   assert.match(html, /id="search-plate-input-error"/);
   assert.match(html, /id="accident-incident-date-error"/);
   assert.match(html, /id="accident-location-error"/);

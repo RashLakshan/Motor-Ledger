@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { installDomMock } from "./domMock.mjs";
 
-function mountSearchPage() {
-  const { document } = installDomMock("/index.html");
+function mountSearchPage(search = "") {
+  const { document, window } = installDomMock("/index.html", search);
   const navbar = document.createElement("div");
   navbar.id = "navbar-root";
   const main = document.createElement("main");
@@ -30,7 +30,7 @@ function mountSearchPage() {
   footer.id = "footer-root";
   document.body.append(navbar, main, footer);
   main.append(form, result);
-  return { document, form, input, submit, result };
+  return { document, window, form, input, submit, result };
 }
 
 async function loadPage() {
@@ -43,6 +43,7 @@ test("public search normalizes the plate and calls the anonymous lookup endpoint
   const { initPublicSearchPage } = await loadPage();
   const calls = [];
   const controller = initPublicSearchPage({
+    session: async () => null,
     api: {
       async get(path, options) {
         calls.push({ path, options });
@@ -97,6 +98,7 @@ test("invalid plate does not call the API and preserves the entered value", asyn
   const { initPublicSearchPage } = await loadPage();
   let calls = 0;
   const controller = initPublicSearchPage({
+    session: async () => null,
     api: { async get() { calls += 1; } },
   });
 
@@ -117,6 +119,7 @@ test("not-found and server errors use safe messages without backend details", as
     { status: 503, detail: "Internal stack trace PRIVATE-PHONE" },
   ];
   const controller = initPublicSearchPage({
+    session: async () => null,
     api: {
       async get() {
         throw errors.shift();
@@ -142,6 +145,7 @@ test("duplicate submissions are ignored while a lookup is pending", async () => 
   let resolveLookup;
   let calls = 0;
   const controller = initPublicSearchPage({
+    session: async () => null,
     api: {
       get() {
         calls += 1;
@@ -164,4 +168,99 @@ test("duplicate submissions are ignored while a lookup is pending", async () => 
   });
   await Promise.all([first, second]);
   assert.equal(page.submit.disabled, false);
+});
+
+test("signed-in result links directly to vehicle details and updates if session resolves later", async () => {
+  const page = mountSearchPage();
+  const { initPublicSearchPage } = await loadPage();
+  let resolveSession;
+  const controller = initPublicSearchPage({
+    session: () => new Promise((resolve) => { resolveSession = resolve; }),
+    api: { async get() { return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Sample", model: "Vehicle" }; } },
+  });
+  page.input.value = "WP CAB-4821";
+  await controller.search();
+  assert.match(page.result.textContent, /Sign in to request access/);
+  resolveSession({ access_token: "token" });
+  await new Promise((resolve) => setImmediate(resolve));
+  const link = page.result.querySelector("a");
+  assert.match(link.textContent, /View vehicle and request access/);
+  const href = new URL(link.href, "http://127.0.0.1:5500/");
+  assert.equal(href.pathname, "/vehicle-details.html");
+  assert.equal(href.searchParams.get("plate"), "WP CAB-4821");
+});
+
+test("session-check failure keeps the validated login return path", async () => {
+  const page = mountSearchPage();
+  const { initPublicSearchPage } = await loadPage();
+  const controller = initPublicSearchPage({
+    session: async () => { throw new Error("session unavailable"); },
+    api: { async get() { return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Sample", model: "Vehicle" }; } },
+  });
+  page.input.value = "WP CAB-4821";
+  await controller.search();
+  await new Promise((resolve) => setImmediate(resolve));
+  const href = new URL(page.result.querySelector("a").href, "http://127.0.0.1:5500/");
+  assert.equal(href.pathname, "/login.html");
+  const next = new URL(href.searchParams.get("next"), href.origin).searchParams;
+  assert.equal(next.get("id"), "123e4567-e89b-12d3-a456-426614174000");
+  assert.equal(next.get("plate"), "WP CAB-4821");
+});
+
+test("editing the plate clears the result and ignores a late lookup response", async () => {
+  const page = mountSearchPage();
+  const { initPublicSearchPage } = await loadPage();
+  let resolveLookup;
+  const controller = initPublicSearchPage({
+    session: async () => null,
+    api: { get() { return new Promise((resolve) => { resolveLookup = resolve; }); } },
+  });
+  page.input.value = "WP CAB-4821";
+  const pending = controller.search();
+  page.input.value = "CP ABC-1234";
+  page.input.dispatchEvent({ type: "input" });
+  assert.match(page.result.textContent, /Ready to search/);
+  resolveLookup({ id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Old", model: "Vehicle" });
+  await pending;
+  assert.doesNotMatch(page.result.textContent, /Old/);
+});
+
+test("mismatched response is safe server error with retry; retry searches current plate", async () => {
+  const page = mountSearchPage();
+  const { initPublicSearchPage } = await loadPage();
+  let calls = 0;
+  const controller = initPublicSearchPage({
+    session: async () => null,
+    api: { async get() { calls += 1; if (calls === 1) return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "XX OTHER-1", make: "Wrong", model: "Vehicle" }; return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Right", model: "Vehicle" }; } },
+  });
+  page.input.value = "WP CAB-4821";
+  await controller.search();
+  assert.match(page.result.textContent, /Search temporarily unavailable/);
+  assert.doesNotMatch(page.result.textContent, /Wrong/);
+  page.result.querySelector("button").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(page.result.textContent, /Right Vehicle/);
+  assert.equal(calls, 2);
+});
+
+test("valid plate deep link searches and replaces the URL after success; invalid plate is ignored", async () => {
+  const page = mountSearchPage("?plate=wp%20cab-4821");
+  const replaceCalls = [];
+  page.window.history = { replaceState: (...args) => replaceCalls.push(args) };
+  const { initPublicSearchPage } = await loadPage();
+  let calls = 0;
+  initPublicSearchPage({
+    session: async () => null,
+    api: { async get() { calls += 1; return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Sample", model: "Vehicle" }; } },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 1);
+  assert.equal(page.input.value, "WP CAB-4821");
+  assert.match(replaceCalls[0][2], /\?plate=WP%20CAB-4821/);
+
+  const invalid = mountSearchPage("?plate=   ");
+  let invalidCalls = 0;
+  initPublicSearchPage({ session: async () => null, api: { async get() { invalidCalls += 1; } } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(invalidCalls, 0);
 });

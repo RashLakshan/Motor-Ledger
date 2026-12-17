@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in — Moter-Ledger</title>
+  <title>Sign in — Motor-Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#10243a" />
+  <meta name="description" content="Motor-Ledger provides role-based access to vehicle registration records and owner-approved history." />
   <link rel="stylesheet" href="./css/variables.css" />
   <link rel="stylesheet" href="./css/base.css" />
   <link rel="stylesheet" href="./css/components.css" />
@@ -14,10 +17,18 @@
   <main id="main-content" class="container">
     <div class="auth-page">
       <div class="auth-split">
-        <aside class="auth-brand-panel" aria-label="Moter-Ledger overview">
+        <aside class="auth-brand-panel" aria-label="Motor-Ledger overview">
           <div>
             <span class="auth-brand-pill">Sri Lanka vehicle registry</span>
-            <h2 class="auth-brand-title">Moter-Ledger</h2>
+            <div class="auth-brand-lockup">
+              <span class="auth-brand-mark" aria-hidden="true">
+                <svg class="auth-brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+              </span>
+              <h2 class="auth-brand-title"><span class="auth-brand-wordmark-main">Motor</span><span class="auth-brand-wordmark-accent">-Ledger</span></h2>
+            </div>
             <p class="auth-brand-subtitle">
               Unified digital vehicle registration, ownership ledger, and consent-based history platform.
             </p>
@@ -39,7 +50,7 @@
           </div>
 
           <div class="auth-brand-foot">
-            Academic prototype — Department of Motor Traffic &amp; partner institution workflows
+            Department of Motor Traffic &amp; partner institution workflows
           </div>
         </aside>
 
@@ -47,11 +58,12 @@
           <div class="auth-card-header">
             <h1 id="login-heading">Sign in</h1>
             <p class="page-subtitle">
-              Enter your email and password to access your Moter-Ledger workspace.
+              Enter your email and password to access your Motor-Ledger workspace.
             </p>
           </div>
 
           <div id="login-alert" class="alert alert-error hidden"></div>
+          <button type="button" id="login-signout-btn" class="btn btn-secondary btn-sm hidden">Sign out</button>
 
           <form id="login-form" class="auth-stack" method="post" novalidate>
             <div class="form-group">

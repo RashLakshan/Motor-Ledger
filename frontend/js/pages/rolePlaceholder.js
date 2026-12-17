@@ -35,6 +35,6 @@ export async function initRolePlaceholderPage() {
   });
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initRolePlaceholderPage();
 }
