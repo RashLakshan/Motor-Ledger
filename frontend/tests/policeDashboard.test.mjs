@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import { installDomMock } from "./domMock.mjs";
 
-const POLICE_HTML_PATH = path.resolve("Moter-Ledger/frontend/police-dashboard.html");
-const POLICE_JS_PATH = path.resolve("Moter-Ledger/frontend/js/pages/policeDashboard.js");
+const POLICE_HTML_PATH = new URL("../police-dashboard.html", import.meta.url);
+const POLICE_JS_PATH = new URL("../js/pages/policeDashboard.js", import.meta.url);
 
 test("police-dashboard.html includes required shared layout landmarks and form error elements", () => {
   const html = fs.readFileSync(POLICE_HTML_PATH, "utf8");

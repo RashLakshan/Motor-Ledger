@@ -2,11 +2,31 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    MetaData,
+    String,
+    Table,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infra.postgres import Base
+
+_AUTH_METADATA = MetaData()
+_AUTH_USERS = Table(
+    "users",
+    _AUTH_METADATA,
+    Column("id", PG_UUID(as_uuid=True), primary_key=True),
+    schema="auth",
+)
 
 
 class UserRoleEnum(StrEnum):
@@ -29,7 +49,7 @@ class User(Base):
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("auth.users.id", ondelete="CASCADE"),
+        ForeignKey(_AUTH_USERS.c.id, ondelete="CASCADE"),
         primary_key=True,
     )
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)

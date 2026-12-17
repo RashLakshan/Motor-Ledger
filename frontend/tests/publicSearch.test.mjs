@@ -264,3 +264,33 @@ test("valid plate deep link searches and replaces the URL after success; invalid
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(invalidCalls, 0);
 });
+
+test("plate_number query parameter restores and searches a submitted plate", async () => {
+  const page = mountSearchPage("?plate_number=DEMO-PLATE-003");
+  const { initPublicSearchPage } = await loadPage();
+  const calls = [];
+  initPublicSearchPage({
+    session: async () => null,
+    api: {
+      async get(path, options) {
+        calls.push({ path, options });
+        return {
+          id: "123e4567-e89b-12d3-a456-426614174000",
+          plate_number: "DEMO-PLATE-003",
+          make: "Sample",
+          model: "Vehicle",
+        };
+      },
+    },
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(page.input.value, "DEMO-PLATE-003");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], {
+    path: "/vehicles/lookup",
+    options: { auth: false, params: { plate_number: "DEMO-PLATE-003" } },
+  });
+  assert.match(page.result.textContent, /Sample Vehicle/);
+});

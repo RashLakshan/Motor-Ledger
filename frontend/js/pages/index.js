@@ -316,7 +316,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
 
   try {
     const params = new URLSearchParams(window.location.search || "");
-    const deepLinkPlate = cleanPlate(params.get("plate") || "");
+    const deepLinkPlate = cleanPlate(params.get("plate") || params.get("plate_number") || "");
     if (isValidPlateNumber(deepLinkPlate)) {
       input.value = deepLinkPlate;
       void search();
