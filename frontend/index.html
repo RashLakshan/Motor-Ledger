@@ -3,8 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Search a vehicle registration plate for a public-safe vehicle summary.">
-    <title>Public vehicle search | Moter-Ledger</title>
+    <meta name="description" content="Motor-Ledger supports public vehicle plate lookup and owner-approved access to vehicle history.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#10243a">
+    <title>Public vehicle search | Motor-Ledger</title>
     <link rel="stylesheet" href="./css/variables.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/components.css">
@@ -182,7 +184,7 @@
                 aria-describedby="plate-hint plate-error"
                 required
               >
-              <p id="plate-hint" class="form-hint">Spaces are normalized automatically. The example is fictional.</p>
+              <p id="plate-hint" class="form-hint">Spaces are normalized automatically.</p>
               <p id="plate-error" class="form-error hidden" aria-live="polite"></p>
             </div>
             <div class="form-actions">
@@ -200,7 +202,7 @@
             <li>No owner identity or private history</li>
           </ul>
           <div class="alert alert-info public-search-disclaimer" role="note">
-            This is an academic prototype, not an official Sri Lankan government service. Any sample data is fictional.
+            Public search shows summary details only. Full vehicle history requires the owner's approval.
           </div>
         </aside>
       </div>
@@ -236,7 +238,7 @@
 
       <section class="public-info-section process-section" aria-labelledby="process-heading">
         <div class="process-heading">
-          <h2 id="process-heading">How Moter-Ledger works</h2>
+          <h2 id="process-heading">How Motor-Ledger works</h2>
           <p>One vehicle identity from public lookup through authorized records and consent-based history access.</p>
         </div>
 

@@ -66,12 +66,14 @@ export function createSupabaseAuth(client) {
   return {
     client,
 
-    async signUpWithEmail(email, password) {
+    async signUpWithEmail(email, password, { emailRedirectTo } = {}) {
       const normalizedEmail = String(email || "").trim().toLowerCase();
-      const { data, error } = await client.auth.signUp({
+      const signUpOptions = {
         email: normalizedEmail,
         password,
-      });
+      };
+      if (emailRedirectTo) signUpOptions.options = { emailRedirectTo };
+      const { data, error } = await client.auth.signUp(signUpOptions);
       if (error) throw error;
       return data;
     },
@@ -143,7 +145,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 const defaultAuth = createSupabaseAuth(supabase);
 
-export const signUpWithEmail = (email, password) => defaultAuth.signUpWithEmail(email, password);
+export const signUpWithEmail = (email, password, options) => defaultAuth.signUpWithEmail(email, password, options);
 export const signInWithEmail = (email, password) => defaultAuth.signInWithEmail(email, password);
 export const updateUserPassword = (newPassword) => defaultAuth.updateUserPassword(newPassword);
 export const getSession = () => defaultAuth.getSession();

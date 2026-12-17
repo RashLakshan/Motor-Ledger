@@ -1,4 +1,4 @@
-# Moter-Ledger
+# Motor-Ledger
 A system for registering vehicles, tracking their ownership/insurance/service/inspection/accident
 history, and letting the public request time-boxed access to a vehicle's history with the
 owner's consent.

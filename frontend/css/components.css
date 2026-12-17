@@ -760,6 +760,27 @@ textarea.form-control {
   gap: var(--space-6);
 }
 
+.auth-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.auth-brand-mark {
+  display: inline-flex;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-navy-900);
+}
+
+.auth-brand-icon { width: 23px; height: 23px; }
+
 .auth-brand-pill {
   display: inline-flex;
   align-items: center;
@@ -775,10 +796,14 @@ textarea.form-control {
 }
 
 .auth-brand-title {
+  display: flex;
   color: var(--color-text-inverse);
   font-size: 1.5rem;
-  margin-top: var(--space-4);
+  margin: 0;
 }
+
+.auth-brand-wordmark-main { color: var(--color-text-inverse); }
+.auth-brand-wordmark-accent { color: var(--color-accent); }
 
 .auth-brand-subtitle {
   color: #cddae6;

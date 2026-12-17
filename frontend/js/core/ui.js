@@ -70,6 +70,17 @@ const ICON_PATHS = Object.freeze({
     "M6 6l12 12",
   ],
   "chevron-right": ["m9 18 6-6-6-6"],
+  phone: [
+    "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7a2 2 0 0 1 1.73 2.03Z",
+  ],
+  mail: [
+    "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
+    "m22 6-10 7L2 6",
+  ],
+  "map-pin": [
+    "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z",
+    "M12 10h.01",
+  ],
   eye: [
     "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z",
     "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
@@ -192,6 +203,8 @@ export function getNavLinksForUser(user) {
   if (!user) {
     return [
       { label: "Public search", href: "index.html" },
+      { label: "About", href: "about.html" },
+      { label: "Contact", href: "contact.html" },
       { label: "Sign in", href: "login.html" },
       { label: "Sign up", href: "signup.html" },
     ];
@@ -260,16 +273,24 @@ export function renderNavbar(user = null, options = {}) {
 
   const headerRow = createEl("div", "navbar-header-row");
 
-  // Brand logo & portal subtitle
+  // Brand mark, wordmark, and portal subtitle
   const brand = createEl("a", "navbar-brand");
   brand.href = user ? getHomeUrlForRole(user.role) : "index.html";
-  const brandTitle = createEl("span", "navbar-brand-title", "Moter-Ledger");
+  brand.setAttribute("aria-label", "Motor-Ledger");
+  const brandMark = createEl("span", "navbar-brand-mark");
+  brandMark.appendChild(createIcon("shield", "navbar-brand-icon"));
+  const brandTitle = createEl("span", "navbar-brand-title");
+  const wordmark = createEl("span", "navbar-brand-wordmark");
+  wordmark.append(
+    createEl("span", "navbar-brand-main", "Motor"),
+    createEl("span", "navbar-brand-accent", "-Ledger")
+  );
   const subtitleText = user
     ? PORTAL_SUBTITLES[user.role] || "Sri Lanka vehicle registry"
     : "Sri Lanka vehicle registry";
   const brandSub = createEl("span", "navbar-brand-sub", subtitleText);
-  brandTitle.appendChild(brandSub);
-  brand.appendChild(brandTitle);
+  brandTitle.append(wordmark, brandSub);
+  brand.append(brandMark, brandTitle);
 
   const linksId = "primary-nav-links";
   const toggleBtn = createEl("button", "navbar-toggle");
@@ -346,23 +367,79 @@ export function renderNavbar(user = null, options = {}) {
 }
 
 /**
- * Renders the shared academic-prototype footer into #footer-root (or returns the footer element).
+ * Renders the shared Motor-Ledger footer into #footer-root (or returns the footer element).
  */
 export function renderFooter(targetEl = null) {
   const mount = targetEl || document.getElementById("footer-root");
   const footer = createEl("footer", "site-footer");
+  footer.setAttribute("aria-label", "Site footer");
   const inner = createEl("div", "site-footer-inner");
-  const left = createEl(
-    "span",
-    "",
-    "Moter-Ledger (SVRSS) — Academic prototype for digital vehicle identity and consent-based history."
-  );
-  const right = createEl(
-    "span",
-    "",
-    "Not an official Sri Lankan government service. Sample data is fictional."
-  );
-  inner.append(left, right);
+
+  const main = createEl("div", "site-footer-main");
+  const brand = createEl("section", "site-footer-brand");
+  brand.setAttribute("aria-labelledby", "site-footer-brand-title");
+  const brandLine = createEl("div", "site-footer-brand-line");
+  const mark = createEl("span", "site-footer-mark");
+  mark.appendChild(createIcon("shield", "site-footer-brand-icon"));
+  const brandName = createEl("h2", "site-footer-brand-name", "Motor-Ledger");
+  brandName.id = "site-footer-brand-title";
+  brandLine.append(mark, brandName);
+  brand.appendChild(brandLine);
+  brand.appendChild(createEl("p", "site-footer-description", "Digital vehicle identity and consent-based history."));
+
+  const explore = createEl("section", "site-footer-explore");
+  explore.setAttribute("aria-labelledby", "site-footer-explore-title");
+  const exploreTitle = createEl("h2", "site-footer-heading", "Explore");
+  exploreTitle.id = "site-footer-explore-title";
+  const exploreNav = createEl("nav", "site-footer-nav");
+  exploreNav.setAttribute("aria-label", "Footer");
+  const exploreList = createEl("ul", "site-footer-link-list");
+  for (const [label, href] of [
+    ["Search a vehicle", "index.html"],
+    ["About", "about.html"],
+    ["Contact", "contact.html"],
+    ["Sign in", "login.html"],
+    ["Create an account", "signup.html"],
+  ]) {
+    const item = createEl("li");
+    const link = createEl("a", "site-footer-link", label);
+    link.href = href;
+    link.appendChild(createIcon("chevron-right", "site-footer-link-icon"));
+    item.appendChild(link);
+    exploreList.appendChild(item);
+  }
+  exploreNav.appendChild(exploreList);
+  explore.append(exploreTitle, exploreNav);
+
+  const trust = createEl("section", "site-footer-trust");
+  trust.setAttribute("aria-labelledby", "site-footer-trust-title");
+  const trustTitle = createEl("h2", "site-footer-heading", "Built on trust");
+  trustTitle.id = "site-footer-trust-title";
+  const trustList = createEl("ul", "site-footer-trust-list");
+  for (const [iconName, heading, description] of [
+    ["shield", "Consent-based access", "Owners approve every history request."],
+    ["lock", "Privacy by design", "Public search shows summary details only."],
+    ["check-circle", "Role accountability", "Verified providers maintain their own records."],
+  ]) {
+    const item = createEl("li", "site-footer-trust-item");
+    const icon = createEl("span", "site-footer-trust-icon");
+    icon.appendChild(createIcon(iconName, "site-footer-principle-icon"));
+    const copy = createEl("span", "site-footer-trust-copy");
+    copy.append(createEl("strong", "site-footer-trust-label", heading));
+    copy.appendChild(createEl("span", "site-footer-trust-description", description));
+    item.append(icon, copy);
+    trustList.appendChild(item);
+  }
+  trust.append(trustTitle, trustList);
+
+  main.append(brand, explore, trust);
+
+  const bottom = createEl("div", "site-footer-bottom");
+  const copyright = createEl("p", "site-footer-copyright", `© ${new Date().getFullYear()} Motor-Ledger.`);
+  const tagline = createEl("p", "site-footer-tagline", "Consent-based vehicle history.");
+  bottom.append(copyright, tagline);
+
+  inner.append(main, bottom);
   footer.appendChild(inner);
 
   if (mount) {

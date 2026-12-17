@@ -1,6 +1,14 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
-import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
-import { formatDateSL, formatDateTimeSL, formatEnum } from "../core/formatters.js";
+import { requireAuth, getHomeUrlForRole } from "../core/authGuard.js";
+import { cleanPlate, formatDateSL, formatDateTimeSL, formatEnum, isValidPlateNumber } from "../core/formatters.js";
+import {
+  CONFIRM_PLATE_MESSAGE,
+  INVALID_PLATE_MESSAGE,
+  UNKNOWN_PLATE_MESSAGE,
+  plateLookupError,
+  renderVehiclePlateSummary,
+  resolveVehicleByPlate,
+} from "./vehiclePlateLookup.js";
 import {
   applyApiValidationErrors,
   clearAlert,
@@ -38,11 +46,8 @@ function toDateInputValue(value) {
   return String(value).slice(0, 10);
 }
 
-function validatePolicyFields({ vehicleId, policyNo, coverageType, validFrom, validTo }) {
+function validatePolicyFields({ policyNo, coverageType, validFrom, validTo }) {
   const errors = {};
-  if (vehicleId !== undefined && !isValidUuid(vehicleId)) {
-    errors.vehicle_id = "Enter a valid vehicle UUID.";
-  }
   if (!policyNo) errors.policy_no = "Policy number is required.";
   if (!coverageType || !COVERAGE_TYPES.has(coverageType)) {
     errors.coverage_type = "Select a valid coverage type.";
@@ -158,8 +163,8 @@ function focusableElements(container) {
   )).filter((element) => !element.closest(".hidden"));
 }
 
-export async function initInsuranceDashboardPage() {
-  const user = await requireAuth(["insurance_provider"], {
+export async function initInsuranceDashboardPage({ api = apiClient, auth = requireAuth } = {}) {
+  const user = await auth(["insurance_provider"], {
     onForbidden: (error) => renderApiErrorState(q("page-state"), error, { contextLabel: "insurance dashboard" }),
     onError: (error) => renderApiErrorState(q("page-state"), error, {
       contextLabel: "insurance dashboard",
@@ -185,6 +190,10 @@ export async function initInsuranceDashboardPage() {
   const lookupForm = q("vehicle-lookup-form");
   const modal = q("edit-policy-modal");
   let currentVehicleLookupId = "";
+  let currentVehicleLookupRevision = 0;
+  let resolvedCreateVehicle = null;
+  let createPlateRevision = 0;
+  let createLookupInFlight = false;
   let editTrigger = null;
 
   async function loadMyPolicies() {
@@ -194,7 +203,7 @@ export async function initInsuranceDashboardPage() {
       message: "Fetching policies created by your account…",
     });
     try {
-      const records = assertRecordList(await apiClient.get("/insurances/my-insurances"));
+      const records = assertRecordList(await api.get("/insurances/my-insurances"));
       renderRecordsTable(myPoliciesState, records, {
         currentUserId: user.id,
         onEdit: openEditModal,
@@ -209,7 +218,8 @@ export async function initInsuranceDashboardPage() {
     }
   }
 
-  async function loadVehiclePolicies(vehicleId) {
+  async function loadVehiclePolicies(vehicleId, requestRevision = null) {
+    if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
     currentVehicleLookupId = vehicleId;
     renderStateBox(vehiclePoliciesState, {
       state: "loading",
@@ -217,7 +227,8 @@ export async function initInsuranceDashboardPage() {
       message: "Fetching insurance policies for this vehicle…",
     });
     try {
-      const records = assertRecordList(await apiClient.get("/insurances/vehicle/" + encodeURIComponent(vehicleId)));
+      const records = assertRecordList(await api.get("/insurances/vehicle/" + encodeURIComponent(vehicleId)));
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
       renderRecordsTable(vehiclePoliciesState, records, {
         currentUserId: user.id,
         onEdit: openEditModal,
@@ -225,9 +236,10 @@ export async function initInsuranceDashboardPage() {
         caption: "Vehicle insurance policies",
       });
     } catch (error) {
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
       renderApiErrorState(vehiclePoliciesState, error, {
         contextLabel: "vehicle insurance policies",
-        onRetry: () => loadVehiclePolicies(vehicleId),
+        onRetry: () => loadVehiclePolicies(vehicleId, requestRevision),
       });
     }
   }
@@ -242,7 +254,7 @@ export async function initInsuranceDashboardPage() {
     if (!window.confirm("Delete this insurance policy? This action cannot be undone.")) return;
     setButtonLoading(button, true, "Deleting…");
     try {
-      await apiClient.del("/insurances/" + encodeURIComponent(record.id));
+      await api.del("/insurances/" + encodeURIComponent(record.id));
       showToast("Insurance policy deleted.", "success");
       await refreshVisibleLists();
     } catch (error) {
@@ -322,7 +334,7 @@ export async function initInsuranceDashboardPage() {
     const button = q("edit-save-btn");
     setButtonLoading(button, true, "Saving…");
     try {
-      await apiClient.patch("/insurances/" + encodeURIComponent(q("edit-record-id").value), {
+      await api.patch("/insurances/" + encodeURIComponent(q("edit-record-id").value), {
         policy_no: policyNo,
         coverage_type: coverageType,
         valid_from: validFrom,
@@ -345,13 +357,19 @@ export async function initInsuranceDashboardPage() {
     clearAlert(alert);
     clearFormErrors(createForm);
 
-    const vehicleId = q("vehicle-id").value.trim();
+    const plateInput = q("vehicle-plate");
+    const plate = cleanPlate(plateInput.value);
     const policyNo = q("policy-no").value.trim();
     const coverageType = q("coverage-type").value;
     const validFrom = q("valid-from").value;
     const validTo = q("valid-to").value;
     const claimNotes = q("claim-notes").value.trim();
-    const errors = validatePolicyFields({ vehicleId, policyNo, coverageType, validFrom, validTo });
+    const errors = validatePolicyFields({ policyNo, coverageType, validFrom, validTo });
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(plateInput, INVALID_PLATE_MESSAGE);
+    } else if (!resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) {
+      setFieldError(plateInput, CONFIRM_PLATE_MESSAGE);
+    }
     if (Object.keys(errors).length > 0) {
       for (const [field, message] of Object.entries(errors)) {
         const control = createForm.querySelector('[name="' + field + '"]');
@@ -360,12 +378,16 @@ export async function initInsuranceDashboardPage() {
       showAlert(alert, "Please correct the highlighted fields and try again.", "error");
       return;
     }
+    if (!isValidPlateNumber(plate) || !resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) {
+      showAlert(alert, "Please find and confirm the vehicle before creating the policy.", "error");
+      return;
+    }
 
     const button = q("create-submit-btn");
     setButtonLoading(button, true, "Creating…");
     try {
-      await apiClient.post("/insurances", {
-        vehicle_id: vehicleId,
+      await api.post("/insurances", {
+        vehicle_id: resolvedCreateVehicle.id,
         policy_no: policyNo,
         coverage_type: coverageType,
         valid_from: validFrom,
@@ -374,6 +396,8 @@ export async function initInsuranceDashboardPage() {
       });
       showToast("Insurance policy created.", "success");
       createForm.reset();
+      resolvedCreateVehicle = null;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"));
       await refreshVisibleLists();
     } catch (error) {
       showMutationError(createForm, alert, error, "Could not create the insurance policy.");
@@ -392,21 +416,111 @@ export async function initInsuranceDashboardPage() {
     }
   });
 
+  async function findCreateVehicle() {
+    if (createLookupInFlight) return;
+    const input = q("vehicle-plate");
+    const alert = q("create-form-alert");
+    const plate = cleanPlate(input.value);
+    const revision = createPlateRevision;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    clearAlert(alert);
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(input, INVALID_PLATE_MESSAGE);
+      return;
+    }
+    setFieldError(input, "");
+    createLookupInFlight = true;
+    setButtonLoading(q("find-vehicle-btn"), true, "Finding…");
+    try {
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      resolvedCreateVehicle = vehicle;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"), vehicle);
+    } catch (error) {
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+      else if (kind === "invalid") setFieldError(input, "Check the registration plate and try again.");
+      else showAlert(alert, errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."), "error");
+    } finally {
+      createLookupInFlight = false;
+      setButtonLoading(q("find-vehicle-btn"), false);
+    }
+  }
+
+  q("find-vehicle-btn")?.addEventListener("click", () => findCreateVehicle());
+  q("vehicle-plate")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      return findCreateVehicle();
+    }
+  });
+  q("vehicle-plate")?.addEventListener("input", () => {
+    createPlateRevision += 1;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    setFieldError(q("vehicle-plate"), "");
+    clearAlert(q("create-form-alert"));
+  });
+
   lookupForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearFormErrors(lookupForm);
-    const vehicleId = q("lookup-vehicle-id").value.trim();
-    if (!isValidUuid(vehicleId)) {
-      setFieldError(q("lookup-vehicle-id"), "Enter a valid vehicle UUID.");
+    const input = q("lookup-vehicle-plate");
+    const plate = cleanPlate(input.value);
+    currentVehicleLookupRevision += 1;
+    const revision = currentVehicleLookupRevision;
+    currentVehicleLookupId = "";
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(input, INVALID_PLATE_MESSAGE);
       return;
     }
+    setFieldError(input, "");
     const button = q("lookup-submit-btn");
     setButtonLoading(button, true, "Loading…");
     try {
-      await loadVehiclePolicies(vehicleId);
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      renderVehiclePlateSummary(q("lookup-vehicle-summary"), vehicle);
+      await loadVehiclePolicies(vehicle.id, revision);
+    } catch (error) {
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") {
+        setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+        renderStateBox(vehiclePoliciesState, {
+          state: "not-found",
+          title: "No matching vehicle found",
+          message: "No insurance history is available for this registration plate.",
+        });
+      } else if (kind === "invalid") {
+        setFieldError(input, "Check the registration plate and try again.");
+      } else {
+        renderStateBox(vehiclePoliciesState, {
+          state: "network-error",
+          title: "Could not look up this vehicle",
+          message: errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."),
+          actionLabel: "Try again",
+          onAction: () => lookupForm.requestSubmit(),
+        });
+      }
     } finally {
       setButtonLoading(button, false);
     }
+  });
+
+  q("lookup-vehicle-plate")?.addEventListener("input", () => {
+    currentVehicleLookupRevision += 1;
+    currentVehicleLookupId = "";
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    setFieldError(q("lookup-vehicle-plate"), "");
+    renderStateBox(vehiclePoliciesState, {
+      state: "empty",
+      title: "Enter a registration plate",
+      message: "Load policies for a vehicle you are authorized to review.",
+    });
   });
 
   for (const input of createForm?.querySelectorAll("input, select, textarea") || []) {
@@ -431,18 +545,19 @@ export async function initInsuranceDashboardPage() {
 
   createForm?.classList.remove("hidden");
   lookupForm?.classList.remove("hidden");
+  if (q("find-vehicle-btn")) q("find-vehicle-btn").disabled = false;
   if (q("create-submit-btn")) q("create-submit-btn").disabled = false;
   if (q("lookup-submit-btn")) q("lookup-submit-btn").disabled = false;
   if (q("refresh-my-policies")) q("refresh-my-policies").disabled = false;
 
   renderStateBox(vehiclePoliciesState, {
     state: "empty",
-    title: "Enter a vehicle ID",
+    title: "Enter a registration plate",
     message: "Load policies for a vehicle you are authorized to review.",
   });
   await loadMyPolicies();
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initInsuranceDashboardPage();
 }

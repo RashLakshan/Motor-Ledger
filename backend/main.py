@@ -16,7 +16,7 @@ def create_app() -> FastAPI:
     settings: Settings = get_settings()
 
     app = FastAPI(
-        title="Moter Ledger",
+        title="Motor-Ledger",
     )
 
     app.add_middleware(
