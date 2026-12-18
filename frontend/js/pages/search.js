@@ -37,38 +37,56 @@ function addDetail(list, label, value, formatter = (v) => String(v)) {
   list.appendChild(row);
 }
 
+function renderVehicleResultState(container, options) {
+  const state = renderStateBox(container, options);
+  state?.classList.add("vehicle-result-state");
+  return state;
+}
+
 function renderResult(container, vehicle, user) {
   container.textContent = "";
-  const card = createEl("article", "card vehicle-result");
-  const heading = createEl("div", "vehicle-result-heading");
-  const title = createEl("div");
-  const plate = createEl("div", "search-vehicle-plate");
-  plate.append(createEl("span", "search-vehicle-plate-label", "Plate"), createEl("span", "", vehicle.plate_number));
-  title.append(plate, createEl("h2", "", `${vehicle.make} ${vehicle.model}`));
+  const card = createEl("article", "card vehicle-result-card");
+  const heading = createEl("header", "vehicle-result-header");
+  const title = createEl("div", "vehicle-result-identity");
+  const plate = createEl("span", "vehicle-result-plate", vehicle.plate_number);
+  title.append(createEl("h2", "vehicle-result-title", `${vehicle.make} ${vehicle.model}`), plate);
   heading.appendChild(title);
-  if (vehicle.reg_status) heading.appendChild(createStatusBadge(vehicle.reg_status, formatEnum(vehicle.reg_status)));
+  if (vehicle.reg_status) {
+    const badge = createStatusBadge(vehicle.reg_status, formatEnum(vehicle.reg_status));
+    badge.classList.add("vehicle-result-status");
+    heading.appendChild(badge);
+  }
   card.appendChild(heading);
+
   const details = createEl("dl", "vehicle-result-details");
   addDetail(details, "Vehicle type", vehicle.vehicle_type, formatVehicleType);
   addDetail(details, "Year", vehicle.year);
   addDetail(details, "Color", vehicle.color);
   addDetail(details, "Fuel type", vehicle.fuel_type, formatFuelType);
   card.appendChild(details);
-  card.appendChild(createEl("div", "search-route-divider"));
+  card.appendChild(createEl("div", "vehicle-result-divider"));
 
   const mayRequest = REQUEST_ROLES.has(user.role);
   const mayView = mayRequest || VEHICLE_VIEW_ROLES.has(user.role);
   if (mayView && typeof vehicle.id === "string" && /^[0-9a-f-]{36}$/i.test(vehicle.id)) {
-    const link = createEl("a", "btn btn-primary search-result-cta", mayRequest ? "View vehicle and request access" : "View vehicle details");
+    const access = createEl("div", "vehicle-result-access");
+    if (mayRequest) {
+      access.append(
+        createEl("h3", "vehicle-result-access-title", "Request access to full history"),
+        createEl("p", "vehicle-result-access-copy", "The owner must approve. Approved access lasts 24 hours.")
+      );
+    }
+    const link = createEl("a", "btn btn-primary vehicle-result-cta", mayRequest ? "View vehicle and request access" : "View vehicle details");
     link.href = `vehicle-details.html?${new URLSearchParams({ id: vehicle.id, plate: vehicle.plate_number }).toString()}`;
-    card.appendChild(link);
+    access.appendChild(link);
+    card.appendChild(access);
   }
   container.appendChild(card);
 }
 
 function renderReadyState(container, input, search) {
   container.textContent = "";
-  const state = createEl("div", "search-state search-state-empty");
+  const state = createEl("div", "search-state search-state-empty vehicle-result-state");
   state.setAttribute("role", "status");
   const iconWrap = createEl("span", "search-empty-icon-wrap");
   iconWrap.appendChild(createIcon("search", "search-empty-icon"));
@@ -92,7 +110,7 @@ function renderReadyState(container, input, search) {
 
 function renderLoadingState(container) {
   container.textContent = "";
-  const state = createEl("div", "search-state search-state-loading");
+  const state = createEl("div", "search-state search-state-loading vehicle-result-state");
   state.setAttribute("role", "status");
   state.setAttribute("aria-live", "polite");
   const spinner = createEl("span", "search-loading-spinner");
@@ -112,7 +130,7 @@ export async function initSearchPage({ api = apiClient, auth = requireAuth } = {
   const submit = document.getElementById("plate-search-submit");
   const result = document.getElementById("lookup-result");
   if (!form || !input || !submit || !result) return null;
-  const user = await auth([], { onForbidden: (err) => renderStateBox(result, { state: "permission-denied", title: "Search unavailable", message: err?.message || "Your account cannot use vehicle search." }), onError: (err) => renderStateBox(result, { state: "network-error", title: "Could not verify your account", message: err?.message || "Please try again." }) });
+  const user = await auth([], { onForbidden: (err) => renderVehicleResultState(result, { state: "permission-denied", title: "Search unavailable", message: err?.message || "Your account cannot use vehicle search." }), onError: (err) => renderVehicleResultState(result, { state: "network-error", title: "Could not verify your account", message: err?.message || "Please try again." }) });
   if (!user) return null;
   renderNavbar(user);
   renderFooter(user);
@@ -135,7 +153,7 @@ export async function initSearchPage({ api = apiClient, auth = requireAuth } = {
     const plate = cleanPlate(input.value);
     if (!isValidPlateNumber(plate)) {
       setFieldError(input, "Enter a registration plate of 1 to 20 characters.");
-      renderStateBox(result, { state: "validation", title: "Enter a registration plate", message: "A plate is required and can contain up to 20 characters." });
+      renderVehicleResultState(result, { state: "validation", title: "Enter a registration plate", message: "A plate is required and can contain up to 20 characters." });
       input.focus();
       return;
     }
@@ -156,7 +174,7 @@ export async function initSearchPage({ api = apiClient, auth = requireAuth } = {
       if (cleanPlate(input.value) !== plate) { ready(); return; }
       const state = errorState(error);
       const retryable = ![400, 404, 422].includes(Number(error?.status || 0));
-      renderStateBox(result, { ...state, actionLabel: retryable ? "Try again" : "", onAction: retryable ? () => search() : null });
+      renderVehicleResultState(result, { ...state, actionLabel: retryable ? "Try again" : "", onAction: retryable ? () => search() : null });
       displayedPlate = plate;
     } finally {
       inFlight = false;

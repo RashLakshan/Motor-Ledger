@@ -3,262 +3,89 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Motor-Ledger supports public vehicle plate lookup and owner-approved access to vehicle history.">
+    <meta name="description" content="Search a Sri Lankan vehicle registration plate for a free public summary. Private history stays with the owner.">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
     <meta name="theme-color" content="#10243a">
-    <title>Public vehicle search | Motor-Ledger</title>
+    <title>Search a vehicle | Motor-Ledger</title>
     <link rel="stylesheet" href="./css/variables.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/components.css">
-    <style>
-      .public-search-intro {
-        padding: clamp(1.25rem, 4vw, 2.5rem);
-        margin-bottom: var(--space-6);
-        color: var(--color-text-inverse);
-        background: var(--color-navy-900);
-        border-radius: var(--radius-lg);
-        border-bottom: 4px solid var(--color-accent);
-      }
-
-      .public-search-intro h1 { color: inherit; margin-top: var(--space-3); }
-      .public-search-intro p { max-width: 62ch; margin-top: var(--space-3); color: #d5e2ec; }
-      .public-search-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.85fr);
-        gap: var(--space-5);
-        align-items: start;
-      }
-      .public-search-layout .card { height: 100%; }
-      .public-search-card h2,
-      .public-search-guidance h2 { margin-bottom: var(--space-2); font-size: var(--text-lg); }
-      .public-search-guidance p,
-      .public-search-guidance li { color: var(--color-text-muted); font-size: var(--text-sm); }
-      .public-search-guidance ul { padding-left: 1.25rem; margin-top: var(--space-3); }
-      .public-search-guidance li + li { margin-top: var(--space-2); }
-      .public-search-form { margin-top: var(--space-5); }
-      .public-search-form .form-actions { justify-content: flex-start; }
-      .public-search-result { margin-top: var(--space-5); }
-      .vehicle-result-heading {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: var(--space-3);
-        margin-bottom: var(--space-4);
-      }
-      .vehicle-result-heading p { margin-top: var(--space-1); color: var(--color-text-muted); }
-      .vehicle-result-heading h2 { overflow-wrap: anywhere; }
-      .vehicle-result-heading .badge { flex: 0 0 auto; }
-      .vehicle-result-details {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-3);
-        margin: 0;
-      }
-      .vehicle-result-detail {
-        min-width: 0;
-        padding: var(--space-3);
-        background: var(--color-bg);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-      }
-      .vehicle-result-detail dt { color: var(--color-text-muted); font-size: var(--text-xs); }
-      .vehicle-result-detail dd { margin-top: var(--space-1); font-weight: 600; overflow-wrap: anywhere; }
-      #plate-number { font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
-      .vehicle-access-note {
-        margin-top: var(--space-4);
-        padding-top: var(--space-4);
-        border-top: 1px solid var(--color-border);
-      }
-      .vehicle-access-note p { margin-bottom: var(--space-3); color: var(--color-text-muted); font-size: var(--text-sm); }
-      .public-search-disclaimer { margin-top: var(--space-5); }
-
-      .public-info-section { margin-top: clamp(2rem, 5vw, 4rem); }
-      .benefits-section {
-        display: grid;
-        grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
-        gap: clamp(1.5rem, 4vw, 3rem);
-        align-items: center;
-        padding: clamp(1.5rem, 4vw, 2.5rem);
-        color: var(--color-text-inverse);
-        background: var(--color-navy-900);
-        border-radius: var(--radius-lg);
-        border-bottom: 4px solid var(--color-accent);
-      }
-      .benefits-copy h2 { color: inherit; font-size: clamp(1.5rem, 3vw, 2rem); }
-      .benefits-copy p { margin-top: var(--space-3); color: #d5e2ec; }
-      .benefits-link {
-        display: inline-flex;
-        align-items: center;
-        min-height: var(--touch-target-min);
-        margin-top: var(--space-4);
-        color: var(--color-accent);
-        font-weight: 600;
-      }
-      .benefits-link:hover { color: var(--color-text-inverse); }
-      .benefits-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-4);
-      }
-      .benefit-card {
-        min-height: 118px;
-        padding: var(--space-4);
-        color: var(--color-text-main);
-        background: var(--color-surface);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-      }
-      .benefit-card h3 { font-size: var(--text-base); }
-      .benefit-card p { margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--text-sm); }
-      .process-section { padding: 0 var(--space-2); }
-      .process-heading { max-width: 58rem; margin-bottom: var(--space-4); }
-      .process-heading p { margin-top: var(--space-2); color: var(--color-text-muted); }
-      .process-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-4);
-      }
-      .process-card {
-        min-height: 164px;
-        padding: var(--space-5);
-        background: var(--color-mist-surface);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-      }
-      .process-step {
-        display: block;
-        margin-bottom: var(--space-2);
-        color: var(--color-primary);
-        font-size: var(--text-xs);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      .process-card h3 { font-size: var(--text-base); }
-      .process-card p { margin-top: var(--space-2); color: var(--color-text-main); font-size: var(--text-sm); }
-
-      @media (max-width: 720px) {
-        .public-search-layout { grid-template-columns: 1fr; gap: 0; }
-        .benefits-section { grid-template-columns: 1fr; }
-        .process-grid { grid-template-columns: 1fr; }
-        .process-card { min-height: 0; }
-      }
-      @media (max-width: 400px) {
-        .vehicle-result-details { grid-template-columns: 1fr; }
-        .public-search-intro h1 { font-size: var(--text-2xl); }
-        .benefits-grid { grid-template-columns: 1fr; }
-        .benefit-card { min-height: 0; }
-      }
-    </style>
   </head>
   <body>
     <div id="navbar-root"></div>
 
-    <main id="main-content" class="container">
-      <section class="public-search-intro" aria-labelledby="page-title">
-        <span class="badge badge-info">Public vehicle lookup</span>
-        <h1 id="page-title">Search by registration plate</h1>
-        <p>Check a vehicle’s public registration summary. A plate search does not reveal the owner’s identity or private vehicle history.</p>
-      </section>
+    <main id="main-content" class="container home-page">
+      <section class="home-hero" aria-labelledby="page-title">
+        <div class="home-hero-content">
+          <div class="home-eyebrow"><span class="home-shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5 20 6v5.7c0 4.9-3.2 8.1-8 10.3-4.8-2.2-8-5.4-8-10.3V6l8-3.5Z" stroke="currentColor" stroke-width="1.7"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Motor-Ledger vehicle search</div>
+          <h1 id="page-title">Check a vehicle before you decide.</h1>
+          <p class="home-hero-copy">Enter the plate to see a free vehicle summary.</p>
 
-      <div class="public-search-layout">
-        <section class="card public-search-card" aria-labelledby="search-heading">
-          <h2 id="search-heading">Find a vehicle</h2>
-          <p class="text-muted text-sm">Enter a Sri Lankan vehicle registration plate to see the public-safe details available for that vehicle.</p>
-
-          <form id="plate-search-form" class="public-search-form" novalidate>
-            <div class="form-group">
-              <label class="form-label" for="plate-number">Registration plate number</label>
-              <input
-                id="plate-number"
-                name="plate_number"
-                class="form-control"
-                type="search"
-                inputmode="search"
-                maxlength="20"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                placeholder="e.g. WP CAB-4821"
-                aria-describedby="plate-hint plate-error"
-                required
-              >
-              <p id="plate-hint" class="form-hint">Spaces are normalized automatically.</p>
-              <p id="plate-error" class="form-error hidden" aria-live="polite"></p>
+          <form id="plate-search-form" class="home-search-form" novalidate>
+            <label class="home-input-label" for="plate-number">Vehicle plate number</label>
+            <div class="home-search-row">
+              <div class="home-plate-control">
+                <span class="home-plate-mark" aria-hidden="true">LK</span>
+                <input
+                  id="plate-number"
+                  name="plate_number"
+                  class="form-control home-plate-input"
+                  type="search"
+                  inputmode="search"
+                  maxlength="20"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  placeholder="WP CAB-4821"
+                  aria-describedby="plate-hint plate-error"
+                  required
+                >
+              </div>
+              <button id="plate-search-submit" class="btn btn-primary home-search-button" type="submit">Search</button>
             </div>
-            <div class="form-actions">
-              <button id="plate-search-submit" class="btn btn-primary" type="submit">Search vehicle</button>
-            </div>
+            <p id="plate-hint" class="home-helper"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Free summary. Owner identity and private history stay hidden.</p>
+            <p id="plate-error" class="form-error home-field-error hidden" aria-live="polite"></p>
           </form>
-        </section>
 
-        <aside class="card public-search-guidance" aria-labelledby="public-details-heading">
-          <h2 id="public-details-heading">What this search shows</h2>
-          <p>The public result is limited to the vehicle summary returned by the registry.</p>
-          <ul>
-            <li>Vehicle type, make, model, year and color</li>
-            <li>Fuel type and registration status, when available</li>
-            <li>No owner identity or private history</li>
-          </ul>
-          <div class="alert alert-info public-search-disclaimer" role="note">
-            Public search shows summary details only. Full vehicle history requires the owner's approval.
+          <div class="home-example-row" aria-label="Try an example plate">
+            <span>Try an example</span>
+            <button class="home-example-chip" type="button" data-plate="WP CAB-4821">WP CAB-4821</button>
           </div>
-        </aside>
-      </div>
-
-      <section id="lookup-result" class="public-search-result" aria-label="Vehicle search result" aria-live="polite" aria-atomic="true" aria-relevant="additions text"></section>
-
-      <section class="public-info-section benefits-section" aria-labelledby="benefits-heading">
-        <div class="benefits-copy">
-          <h2 id="benefits-heading">Built for role accountability and citizen privacy</h2>
-          <p>Police, insurance, service, inspection, and DMT users work within role-based access boundaries. Public search stays limited to a vehicle summary.</p>
-          <a class="benefits-link" href="./login.html">Access authorized portals <span aria-hidden="true">→</span></a>
         </div>
-
-        <div class="benefits-grid" aria-label="Platform benefits">
-          <article class="benefit-card">
-            <h3>Private by default</h3>
-            <p>Public plate searches show vehicle details without owner contact information or private history.</p>
-          </article>
-          <article class="benefit-card">
-            <h3>Plate-number search</h3>
-            <p>Look up a vehicle using the registration number shown on its plate.</p>
-          </article>
-          <article class="benefit-card">
-            <h3>Role-scoped records</h3>
-            <p>Institutional staff use the history module for their role. Record changes follow the account’s permissions.</p>
-          </article>
-          <article class="benefit-card">
-            <h3>Designed for mobile</h3>
-            <p>Responsive layouts and generous touch targets support use on smaller screens.</p>
-          </article>
-        </div>
+        <div class="home-hero-orbit" aria-hidden="true"><span class="home-orbit-ring"></span><span class="home-orbit-dot"></span><span class="home-orbit-shield"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5 20 6v5.7c0 4.9-3.2 8.1-8 10.3-4.8-2.2-8-5.4-8-10.3V6l8-3.5Z" stroke="currentColor" stroke-width="1.4"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
       </section>
 
-      <section class="public-info-section process-section" aria-labelledby="process-heading">
-        <div class="process-heading">
-          <h2 id="process-heading">How Motor-Ledger works</h2>
-          <p>One vehicle identity from public lookup through authorized records and consent-based history access.</p>
-        </div>
+      <section id="lookup-result" class="home-search-result" aria-label="Vehicle search result" aria-live="polite" aria-atomic="true" aria-relevant="additions text"></section>
 
-        <div class="process-grid">
-          <article class="process-card">
-            <span class="process-step">Step 1</span>
-            <h3>Enter the plate number</h3>
-            <p>Type the registration number as shown on the vehicle’s plate.</p>
-          </article>
-          <article class="process-card">
-            <span class="process-step">Step 2</span>
-            <h3>Review vehicle details</h3>
-            <p>Check the public summary, including basic specifications and registration status when available.</p>
-          </article>
-          <article class="process-card">
-            <span class="process-step">Step 3</span>
-            <h3>Request access or use your role portal</h3>
-            <p>Requesters can ask the current owner to approve 24-hour history access. Invited staff use their role’s portal, and DMT manages registrations and transfers.</p>
-          </article>
-        </div>
+      <section class="home-trust-strip" aria-label="How your information is protected">
+        <div class="home-trust-item"><span class="home-trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Summary details only</span></div>
+        <div class="home-trust-item"><span class="home-trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5 20 6v5.7c0 4.9-3.2 8.1-8 10.3-4.8-2.2-8-5.4-8-10.3V6l8-3.5Z" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Owner approves history access</span></div>
+        <div class="home-trust-item"><span class="home-trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6H4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 10 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Verified providers keep records</span></div>
+      </section>
+
+      <section class="home-section home-how" aria-labelledby="how-title">
+        <header class="home-section-heading"><span class="home-section-kicker">Simple and clear</span><h2 id="how-title">How it works</h2></header>
+        <ol class="home-steps">
+          <li class="home-step"><span class="home-step-number">1</span><div><h3>Enter the plate number</h3><p>Type the number shown on the vehicle.</p></div></li>
+          <li class="home-step"><span class="home-step-number">2</span><div><h3>See the vehicle summary</h3><p>Check the basic details and status.</p></div></li>
+          <li class="home-step"><span class="home-step-number">3</span><div><h3>Ask for full history</h3><p>The owner approves access for 24 hours.</p></div></li>
+        </ol>
+      </section>
+
+      <section class="home-section home-audience" aria-labelledby="audience-title">
+        <div class="home-audience-intro"><span class="home-section-kicker">One record, many road users</span><h2 id="audience-title">Built for everyone on the road</h2><p>People and vehicle professionals each help keep vehicle records useful.</p></div>
+        <ul class="home-role-list">
+          <li><span class="home-role-mark" aria-hidden="true">01</span><div><h3>Vehicle owners</h3><p>Decide who can see full history.</p></div></li>
+          <li><span class="home-role-mark" aria-hidden="true">02</span><div><h3>Buyers and public</h3><p>Check a vehicle summary by plate.</p></div></li>
+          <li><span class="home-role-mark" aria-hidden="true">03</span><div><h3>Insurance and service</h3><p>Keep insurance and service records.</p></div></li>
+          <li><span class="home-role-mark" aria-hidden="true">04</span><div><h3>Inspection and police</h3><p>Keep inspection and accident records.</p></div></li>
+          <li><span class="home-role-mark" aria-hidden="true">05</span><div><h3>DMT</h3><p>Manage registrations and transfers.</p></div></li>
+        </ul>
+      </section>
+
+      <section class="home-cta-band" aria-labelledby="home-cta-title">
+        <div><h2 id="home-cta-title">Own a vehicle? Work with vehicles?</h2><p>Owners and vehicle professionals sign in. Public users can create an account.</p></div>
+        <div class="home-cta-actions"><a class="btn btn-primary" href="./login.html">Sign in</a><a class="btn btn-outline-light" href="./signup.html">Create account</a></div>
       </section>
     </main>
 

@@ -30,10 +30,19 @@ test("signed-in requester sees only whitelisted summary and request-access actio
   assert.equal(dom.result.querySelectorAll(".search-example-chip").length, 3);
   assert.ok(dom.document.querySelector(".search-hero-shield"));
   dom.input.value = " wp   cab-4821 "; await controller.search();
-  assert.match(dom.result.textContent, /Sample Vehicle/);
+  const card = dom.result.querySelector(".vehicle-result-card");
+  assert.ok(card);
+  assert.equal(card.querySelector(".vehicle-result-title").textContent, "Sample Vehicle");
+  assert.equal(card.querySelector(".vehicle-result-plate").textContent, "WP CAB-4821");
+  assert.ok(card.querySelector(".vehicle-result-header").querySelector(".vehicle-result-status"));
+  assert.deepEqual(card.querySelector(".vehicle-result-details").querySelectorAll(".vehicle-result-detail").map((row) => row.textContent), [
+    "Vehicle typeCar", "Year2020", "ColorBlue", "Fuel typePetrol",
+  ]);
   assert.match(dom.result.textContent, /View vehicle and request access/);
+  assert.ok(card.querySelector(".vehicle-result-cta").classList.contains("btn-primary"));
+  assert.match(card.querySelector(".vehicle-result-access-copy").textContent, /owner must approve.*24 hours/i);
   assert.equal(dom.result.textContent.includes("PRIVATE"), false);
-  assert.match(dom.result.querySelector(".search-vehicle-plate").textContent, /WP CAB-4821/);
+  assert.match(dom.result.querySelector(".vehicle-result-plate").textContent, /WP CAB-4821/);
   assert.match(dom.result.querySelector("a").href, /vehicle-details\.html\?id=.*plate=WP\+CAB-4821/);
 });
 
@@ -44,7 +53,7 @@ test("sample plate chip fills the input and starts the existing search", async (
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(dom.input.value, "WP CAB-4821");
   assert.equal(calls, 1);
-  assert.ok(dom.result.querySelector(".search-vehicle-plate"));
+  assert.ok(dom.result.querySelector(".vehicle-result-card"));
   assert.match(dom.result.textContent, /View vehicle and request access/);
 });
 
@@ -54,6 +63,30 @@ test("professional with a direct details permission gets a details link without 
   dom.input.value = "WP CAB-4821"; await controller.search();
   assert.match(dom.result.querySelector("a").textContent, /View vehicle details/);
   assert.doesNotMatch(dom.result.textContent, /request access/i);
+  assert.equal(dom.result.querySelector(".vehicle-result-access-copy"), null);
+  assert.ok(dom.result.querySelector(".vehicle-result-cta").classList.contains("btn-primary"));
+});
+
+test("DMT result links to vehicle details without request-access copy", async () => {
+  const dom = mount(); const { initSearchPage } = await page();
+  const controller = await initSearchPage({ auth: async () => ({ role: "dmt_admin" }), api: { async get() { return vehicle(); } } });
+  dom.input.value = "WP CAB-4821";
+  await controller.search();
+  assert.equal(dom.result.querySelector(".vehicle-result-cta").textContent, "View vehicle details");
+  assert.equal(dom.result.querySelector(".vehicle-result-access-copy"), null);
+});
+
+test("portal result omits optional detail cells when registry values are missing", async () => {
+  const dom = mount(); const { initSearchPage } = await page();
+  const controller = await initSearchPage({
+    auth: async () => ({ role: "public_user" }),
+    api: { async get() { return { id: "123e4567-e89b-12d3-a456-426614174000", plate_number: "WP CAB-4821", make: "Sample", model: "Vehicle" }; } },
+  });
+  dom.input.value = "WP CAB-4821";
+  await controller.search();
+  const details = dom.result.querySelector(".vehicle-result-details");
+  assert.equal(details.querySelectorAll(".vehicle-result-detail").length, 0);
+  assert.doesNotMatch(details.textContent, /Year|Color|Fuel type|Vehicle type/);
 });
 
 test("unknown plate shows not-found and a mismatched response is never rendered", async () => {
