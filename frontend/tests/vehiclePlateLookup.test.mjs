@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { installDomMock } from "./domMock.mjs";
 import { resolveVehicleByPlate, vehicleSummaryText } from "../js/pages/vehiclePlateLookup.js";
-import { initInsuranceDashboardPage } from "../js/pages/insurance-dashboard.js";
-import { initInspectionDashboardPage } from "../js/pages/inspection-dashboard.js";
+import { initInsuranceDashboardPage, insurancePolicyStatus } from "../js/pages/insurance-dashboard.js";
+import { initInspectionDashboardPage, inspectionDateIsExpired } from "../js/pages/inspection-dashboard.js";
 
 const VEHICLE_ID = "123e4567-e89b-12d3-a456-426614174000";
 const VEHICLE = {
@@ -119,6 +119,28 @@ function mountDashboard(kind) {
   const editForm = document.createElement("form");
   editForm.id = kind === "insurance" ? "edit-policy-form" : "edit-inspection-form";
   modal.appendChild(editForm);
+  const editRecordId = document.createElement("input");
+  editRecordId.id = "edit-record-id";
+  editForm.appendChild(editRecordId);
+  if (kind === "insurance") {
+    control(document, editForm, "edit-policy-no", "policy_no");
+    control(document, editForm, "edit-coverage-type", "coverage_type", "select");
+    control(document, editForm, "edit-valid-from", "valid_from");
+    control(document, editForm, "edit-valid-to", "valid_to");
+    control(document, editForm, "edit-claim-notes", "claim_notes", "textarea");
+  } else {
+    control(document, editForm, "edit-inspection-type", "inspection_type", "select");
+    control(document, editForm, "edit-inspection-date", "inspection_date");
+    control(document, editForm, "edit-result", "result", "select");
+    control(document, editForm, "edit-valid-until", "valid_until");
+    control(document, editForm, "edit-notes", "notes", "textarea");
+  }
+  const editAlert = document.createElement("div");
+  editAlert.id = "edit-form-alert";
+  editForm.appendChild(editAlert);
+  button(document, editForm, "edit-save-btn", "Save", "submit");
+  button(document, modal, "edit-modal-close", "Close");
+  button(document, modal, "edit-cancel-btn", "Cancel");
 
   return { document, createForm, lookupForm, createButton, find, history, resolvedSummary, lookupSummary };
 }
@@ -129,6 +151,10 @@ async function setupDashboard(kind, overrides = {}) {
   const api = {
     async get(path, options) {
       calls.push({ method: "GET", path, options });
+      if (overrides.get) {
+        const overridden = await overrides.get(path, options);
+        if (overridden !== undefined) return overridden;
+      }
       if (path === "/vehicles/lookup") {
         if (overrides.lookup) return overrides.lookup(options.params.plate_number);
         return VEHICLE;
@@ -140,13 +166,21 @@ async function setupDashboard(kind, overrides = {}) {
     async post(path, payload) {
       calls.push({ method: "POST", path, payload });
       if (overrides.post) return overrides.post(path, payload);
-      return {};
+      return { id: "record-1", vehicle_id: payload.vehicle_id };
     },
-    async patch(path, payload) { calls.push({ method: "PATCH", path, payload }); return {}; },
-    async del(path) { calls.push({ method: "DELETE", path }); return {}; },
+    async patch(path, payload) {
+      calls.push({ method: "PATCH", path, payload });
+      if (overrides.patch) return overrides.patch(path, payload);
+      return { id: path.split("/").pop() };
+    },
+    async del(path) { calls.push({ method: "DELETE", path }); return null; },
   };
   const init = kind === "insurance" ? initInsuranceDashboardPage : initInspectionDashboardPage;
-  await init({ api, auth: async () => ({ id: "provider-1", role: `${kind}_provider` }) });
+  await init({
+    api,
+    auth: async () => ({ id: "provider-1", role: `${kind}_provider` }),
+    ...(overrides.confirm ? { confirm: overrides.confirm } : {}),
+  });
   return { ...page, api, calls };
 }
 
@@ -317,4 +351,183 @@ test("stale Find response is ignored after the plate changes", async () => {
   await pending;
   assert.equal(page.resolvedSummary.textContent, "");
   assert.equal(page.resolvedSummary.classList.contains("hidden"), true);
+});
+
+const POLICY_RECORD = {
+  id: "policy-record-1",
+  vehicle_id: VEHICLE_ID,
+  policy_no: "POL-2026-0001",
+  coverage_type: "comprehensive",
+  valid_from: "2026-01-01",
+  valid_to: "2027-01-01",
+  claim_notes: "Policy note",
+  created_by: "provider-1",
+};
+
+const INSPECTION_RECORD = {
+  id: "inspection-record-1",
+  vehicle_id: VEHICLE_ID,
+  inspection_type: "regular",
+  inspection_date: "2026-01-01",
+  result: "failed",
+  valid_until: "2000-01-01",
+  notes: "Inspection note",
+  created_by: "provider-1",
+};
+
+async function loadHistory(page, kind) {
+  page.document.getElementById("lookup-vehicle-plate").value = VEHICLE.plate_number;
+  await invoke(page.lookupForm, "submit");
+  assert.equal(page.history.querySelector("table") !== null, true, `${kind} table should load`);
+}
+
+test("insurance tables omit vehicle UUIDs and classify calendar-date boundaries", async () => {
+  assert.equal(insurancePolicyStatus({ valid_from: "2026-04-09", valid_to: "2026-04-11" }, "2026-04-10"), "Active");
+  assert.equal(insurancePolicyStatus({ valid_from: "2026-04-10", valid_to: "2026-04-10" }, "2026-04-10"), "Active");
+  assert.equal(insurancePolicyStatus({ valid_from: "2026-04-09", valid_to: "2026-04-09" }, "2026-04-10"), "Expired");
+  assert.equal(insurancePolicyStatus({ valid_from: "2026-04-11", valid_to: "2026-04-12" }, "2026-04-10"), "Upcoming");
+
+  const page = await setupDashboard("insurance", {
+    get: (path) => path === "/insurances/my-insurances" ? [POLICY_RECORD] : undefined,
+  });
+  assert.doesNotMatch(page.document.getElementById("my-policies-state").textContent, new RegExp(VEHICLE_ID));
+  assert.doesNotMatch(page.document.getElementById("my-policies-state").textContent, /Vehicle ID/);
+  const cells = page.document.getElementById("my-policies-state").querySelector("tbody").querySelector("tr").querySelectorAll("td");
+  const statusCell = cells.find((cell) => cell.getAttribute("data-label") === "Status");
+  assert.equal(statusCell.textContent, "Active");
+  assert.equal(statusCell.querySelector(".badge").classList.contains("badge-success"), true);
+});
+
+test("inspection table shows plate caption, result badge, and expired validity", async () => {
+  assert.equal(inspectionDateIsExpired("2026-04-09", "2026-04-10"), true);
+  assert.equal(inspectionDateIsExpired("2026-04-10", "2026-04-10"), false);
+  assert.equal(inspectionDateIsExpired("2026-04-11", "2026-04-10"), false);
+  const page = await setupDashboard("inspection", {
+    get: (path) => path.startsWith("/inspections/vehicle/") ? [INSPECTION_RECORD] : undefined,
+  });
+  await loadHistory(page, "inspection");
+  assert.doesNotMatch(page.history.textContent, new RegExp(VEHICLE_ID));
+  assert.doesNotMatch(page.history.textContent, /Vehicle ID/);
+  assert.equal(page.history.querySelector("caption").textContent, "Inspection history for WP CAB-4821");
+  const cells = page.history.querySelector("tbody").querySelector("tr").querySelectorAll("td");
+  const resultCell = cells.find((cell) => cell.getAttribute("data-label") === "Result");
+  assert.equal(resultCell.querySelector(".badge").textContent, "Failed");
+  assert.equal(resultCell.querySelector(".badge").classList.contains("badge-danger"), true);
+  const validityCell = cells.find((cell) => cell.getAttribute("data-label") === "Valid until");
+  assert.match(validityCell.textContent, /expired/);
+});
+
+test("refresh failures keep each loaded provider table and skip loading placeholders", async () => {
+  let policyReads = 0;
+  const insurance = await setupDashboard("insurance", {
+    get: (path) => {
+      if (path !== "/insurances/my-insurances") return undefined;
+      policyReads += 1;
+      if (policyReads > 1) throw new Error("refresh unavailable");
+      return [POLICY_RECORD];
+    },
+  });
+  await invoke(insurance.document.getElementById("refresh-my-policies"), "click");
+  const policyState = insurance.document.getElementById("my-policies-state");
+  assert.ok(policyState.querySelector("table"));
+  assert.equal(policyState.querySelector(".state-box-loading"), null);
+  assert.match(insurance.document.querySelector(".toast").textContent, /could not be refreshed/i);
+
+  let inspectionReads = 0;
+  const inspection = await setupDashboard("inspection", {
+    get: (path) => {
+      if (!path.startsWith("/inspections/vehicle/")) return undefined;
+      inspectionReads += 1;
+      if (inspectionReads > 1) throw new Error("refresh unavailable");
+      return [INSPECTION_RECORD];
+    },
+  });
+  await loadHistory(inspection, "inspection");
+  await invoke(inspection.document.getElementById("refresh-vehicle-inspections"), "click");
+  assert.ok(inspection.history.querySelector("table"));
+  assert.equal(inspection.history.querySelector(".state-box-loading"), null);
+  assert.match(inspection.document.querySelector(".toast").textContent, /could not be refreshed/i);
+});
+
+test("unverified create and mismatched edit responses show errors and refresh true state", async () => {
+  for (const kind of ["insurance", "inspection"]) {
+    const record = kind === "insurance" ? POLICY_RECORD : INSPECTION_RECORD;
+    const listedPath = kind === "insurance" ? "/insurances/my-insurances" : `/inspections/vehicle/${VEHICLE_ID}`;
+    let listReads = 0;
+    const page = await setupDashboard(kind, {
+      get: (path) => {
+        if (path !== listedPath) return undefined;
+        listReads += 1;
+        return [record];
+      },
+      post: async (_path, payload) => ({ id: "created-record", vehicle_id: `${payload.vehicle_id}-mismatch` }),
+      patch: async () => ({ id: "different-record-id" }),
+    });
+    if (kind === "inspection") await loadHistory(page, kind);
+    page.document.getElementById("vehicle-plate").value = VEHICLE.plate_number;
+    await invoke(page.find, "click");
+    fillOtherFields(kind, page.document);
+    await invoke(page.createForm, "submit");
+    const createAlert = page.document.getElementById("create-form-alert");
+    assert.match(createAlert.textContent, /did not confirm|temporarily unavailable/i);
+    assert.equal(page.document.querySelectorAll(".toast").some((toast) => /created/i.test(toast.textContent)), false);
+    assert.ok(listReads >= 2, `${kind} should refresh after an unverified create`);
+
+    const editButton = page.history.querySelectorAll("button").find((candidate) => candidate.textContent === "Edit")
+      || page.document.getElementById("my-policies-state").querySelectorAll("button").find((candidate) => candidate.textContent === "Edit");
+    await invoke(editButton, "click");
+    if (kind === "insurance") {
+      page.document.getElementById("edit-policy-no").value = record.policy_no;
+      page.document.getElementById("edit-coverage-type").value = record.coverage_type;
+      page.document.getElementById("edit-valid-from").value = record.valid_from;
+      page.document.getElementById("edit-valid-to").value = record.valid_to;
+    } else {
+      page.document.getElementById("edit-inspection-type").value = record.inspection_type;
+      page.document.getElementById("edit-inspection-date").value = record.inspection_date;
+      page.document.getElementById("edit-result").value = record.result;
+      page.document.getElementById("edit-valid-until").value = "2027-01-01";
+    }
+    await invoke(page.document.getElementById(kind === "insurance" ? "edit-policy-form" : "edit-inspection-form"), "submit");
+    assert.match(page.document.getElementById("edit-form-alert").textContent, /did not confirm|temporarily unavailable/i);
+    assert.ok(listReads >= 3, `${kind} should refresh after an unverified edit`);
+  }
+});
+
+test("delete confirmation is injectable, names the record, and cancellation makes no DELETE call", async () => {
+  for (const kind of ["insurance", "inspection"]) {
+    const record = kind === "insurance" ? POLICY_RECORD : INSPECTION_RECORD;
+    let confirmation = null;
+    const page = await setupDashboard(kind, {
+      get: (path) => path === "/insurances/my-insurances" || path.startsWith("/inspections/vehicle/") ? [record] : undefined,
+      confirm: async (options) => { confirmation = options; return false; },
+    });
+    if (kind === "inspection") await loadHistory(page, kind);
+    const tableRoot = kind === "insurance" ? page.document.getElementById("my-policies-state") : page.history;
+    const deleteButton = tableRoot.querySelectorAll("button").find((candidate) => candidate.textContent === "Delete");
+    await invoke(deleteButton, "click");
+    assert.ok(confirmation);
+    assert.match(confirmation.title, kind === "insurance" ? /POL-2026-0001/ : /Regular/);
+    assert.match(confirmation.message, /cannot be undone/i);
+    assert.equal(confirmation.confirmLabel, "Delete");
+    assert.equal(confirmation.variant, "danger");
+    assert.equal(page.calls.some((call) => call.method === "DELETE"), false);
+  }
+});
+
+test("duplicate create submits issue one request", async () => {
+  for (const kind of ["insurance", "inspection"]) {
+    let releasePost;
+    const page = await setupDashboard(kind, {
+      post: () => new Promise((resolve) => { releasePost = resolve; }),
+    });
+    page.document.getElementById("vehicle-plate").value = VEHICLE.plate_number;
+    await invoke(page.find, "click");
+    fillOtherFields(kind, page.document);
+    const firstSubmit = invoke(page.createForm, "submit");
+    const secondSubmit = invoke(page.createForm, "submit");
+    const createPath = kind === "insurance" ? "/insurances" : "/inspections";
+    assert.equal(page.calls.filter((call) => call.method === "POST" && call.path === createPath).length, 1);
+    releasePost({ id: "record-1", vehicle_id: VEHICLE_ID });
+    await Promise.all([firstSubmit, secondSubmit]);
+  }
 });

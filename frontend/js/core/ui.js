@@ -213,27 +213,27 @@ export function getNavLinksForUser(user) {
   switch (user.role) {
     case "public_user":
       return [
-        { label: "Public search", href: "index.html" },
+        { label: "Search vehicles", href: "search.html" },
         { label: "My requests", href: "my-requests.html" },
         { label: "Profile", href: "profile.html" },
       ];
     case "vehicle_owner":
       return [
         { label: "Owner dashboard", href: "owner-dashboard.html" },
-        { label: "Public search", href: "index.html" },
+        { label: "Search vehicles", href: "search.html" },
         { label: "My requests", href: "my-requests.html" },
         { label: "Profile", href: "profile.html" },
       ];
     case "dmt_admin":
       return [
         { label: "DMT portal", href: "dmt-dashboard.html" },
-        { label: "Public search", href: "index.html" },
+        { label: "Search vehicles", href: "search.html" },
         { label: "Profile", href: "profile.html" },
       ];
     default:
       return [
         { label: "Dashboard", href: getHomeUrlForRole(user.role) },
-        { label: "Public search", href: "index.html" },
+        { label: "Search vehicles", href: "search.html" },
         { label: "Profile", href: "profile.html" },
       ];
   }
@@ -369,8 +369,11 @@ export function renderNavbar(user = null, options = {}) {
 /**
  * Renders the shared Motor-Ledger footer into #footer-root (or returns the footer element).
  */
-export function renderFooter(targetEl = null) {
-  const mount = targetEl || document.getElementById("footer-root");
+export function renderFooter(userOrTarget = null, targetEl = null) {
+  const isTarget = Boolean(userOrTarget && typeof userOrTarget.appendChild === "function");
+  const user = isTarget ? null : userOrTarget;
+  const explicitTarget = isTarget ? userOrTarget : targetEl;
+  const mount = explicitTarget || document.getElementById("footer-root");
   const footer = createEl("footer", "site-footer");
   footer.setAttribute("aria-label", "Site footer");
   const inner = createEl("div", "site-footer-inner");
@@ -394,13 +397,22 @@ export function renderFooter(targetEl = null) {
   const exploreNav = createEl("nav", "site-footer-nav");
   exploreNav.setAttribute("aria-label", "Footer");
   const exploreList = createEl("ul", "site-footer-link-list");
-  for (const [label, href] of [
-    ["Search a vehicle", "index.html"],
-    ["About", "about.html"],
-    ["Contact", "contact.html"],
-    ["Sign in", "login.html"],
-    ["Create an account", "signup.html"],
-  ]) {
+  const footerLinks = user
+    ? [
+        ["Search vehicles", "search.html"],
+        ...(user.role === "public_user" || user.role === "vehicle_owner" ? [["My requests", "my-requests.html"]] : []),
+        ["Profile", "profile.html"],
+        ["About", "about.html"],
+        ["Contact", "contact.html"],
+      ]
+    : [
+        ["Search a vehicle", "index.html"],
+        ["About", "about.html"],
+        ["Contact", "contact.html"],
+        ["Sign in", "login.html"],
+        ["Create an account", "signup.html"],
+      ];
+  for (const [label, href] of footerLinks) {
     const item = createEl("li");
     const link = createEl("a", "site-footer-link", label);
     link.href = href;

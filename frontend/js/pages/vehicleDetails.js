@@ -288,7 +288,7 @@ export async function initVehicleDetailsPage({ api = apiClient, auth = requireAu
   if (!user) return;
 
   renderNavbar(user);
-  renderFooter();
+  renderFooter(user);
 
   const context = readContext();
   const header = q("page-header");
