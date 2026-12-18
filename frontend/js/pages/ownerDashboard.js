@@ -423,7 +423,7 @@ export function createOwnerDashboardController(deps = {}) {
       }
       ownerAuthorized = true;
       ui.renderNavbar(user);
-      ui.renderFooter();
+      ui.renderFooter(user);
       ui.renderPageHeader(header, {
         title: "Owner dashboard",
         subtitle: user.full_name ? `Welcome, ${user.full_name}. Review your linked vehicles and incoming history requests.` : "Review your linked vehicles and incoming history requests.",

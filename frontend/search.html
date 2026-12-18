@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Search vehicles | Motor-Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#10243a" />
+  <meta name="description" content="Search a vehicle registration plate inside your Motor-Ledger portal and review a public summary." />
+  <link rel="stylesheet" href="./css/variables.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <div id="navbar-root"></div>
+  <main id="main-content" class="container search-page">
+    <div id="page-header-root"></div>
+    <section class="search-hero" aria-labelledby="search-form-heading">
+      <div class="search-hero-topline">
+        <span class="search-hero-mark" aria-hidden="true"></span>
+        <span class="search-hero-eyebrow">Registry lookup <span aria-hidden="true">/</span> Public summary</span>
+        <span class="search-hero-index">MOTOR LEDGER <span>01</span></span>
+      </div>
+      <div class="search-hero-copy">
+        <h2 id="search-form-heading">Find a vehicle</h2>
+        <p>Start with a clear vehicle summary. Private history remains protected by role permissions and owner approval.</p>
+      </div>
+      <form id="plate-search-form" class="search-form" novalidate>
+        <div class="search-field-wrap">
+          <div class="search-field-label-row">
+            <label class="search-field-label" for="plate-number">Registration plate</label>
+            <span class="search-field-required">PLATE NUMBER</span>
+          </div>
+          <div class="search-input-row">
+            <div class="search-plate-input-wrap">
+              <span class="search-plate-accent" aria-hidden="true"></span>
+              <input id="plate-number" name="plate_number" class="form-control search-plate-input" type="text" maxlength="20" autocomplete="off" placeholder="WP CAB-4821" aria-describedby="plate-error search-format-hint search-privacy-hint" />
+            </div>
+            <button id="plate-search-submit" class="btn btn-primary search-submit" type="submit"><span>Search vehicles</span><span class="search-submit-arrow" aria-hidden="true">→</span></button>
+          </div>
+          <p id="plate-error" class="form-error hidden" aria-live="polite"></p>
+          <div class="search-helper-row">
+            <p id="search-format-hint" class="search-format-hint"><span class="search-helper-dot" aria-hidden="true"></span> Province code + letters + numbers</p>
+            <p id="search-privacy-hint" class="search-privacy-hint"><span class="search-lock-icon" aria-hidden="true"></span> Summary only <span aria-hidden="true">·</span> private history needs owner approval</p>
+          </div>
+        </div>
+      </form>
+    </section>
+    <section id="lookup-result" class="search-results" aria-label="Vehicle search result" aria-live="polite" aria-atomic="true" aria-relevant="additions text"></section>
+  </main>
+  <div id="footer-root"></div>
+  <script type="module" src="./js/pages/search.js"></script>
+</body>
+</html>

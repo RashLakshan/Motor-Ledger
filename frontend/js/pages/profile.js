@@ -104,6 +104,7 @@ export async function initProfilePage() {
   contentWrap?.classList.remove("hidden");
 
   renderNavbar(user);
+  renderFooter(user);
   renderPageHeader(headerRoot, {
     title: "Account profile",
     subtitle: "Review your verified registry identity and manage your contact details.",

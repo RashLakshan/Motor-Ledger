@@ -23,6 +23,7 @@ export const ROLE_HOME_MAP = Object.freeze({
 export const ALLOWED_RETURN_PAGES = Object.freeze(
   new Set([
     "index.html",
+    "search.html",
     "profile.html",
     "vehicle-details.html",
     "my-requests.html",

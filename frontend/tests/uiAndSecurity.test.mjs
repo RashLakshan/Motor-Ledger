@@ -137,6 +137,14 @@ test("ui.js renders XSS payloads safely via textContent, pairs icons with text, 
   assert.equal(ui.getNavLinksForUser({ role: "vehicle_owner" }).length, 4);
   assert.equal(ui.getNavLinksForUser({ role: "dmt_admin" })[0].href, "dmt-dashboard.html");
   assert.equal(ui.getNavLinksForUser({ role: "police_officer" })[0].href, "police-dashboard.html");
+  for (const role of ["public_user", "vehicle_owner", "police_officer", "insurance_provider", "service_provider", "inspection_provider", "dmt_admin"]) {
+    const links = ui.getNavLinksForUser({ role });
+    assert.ok(links.some(({ label, href }) => label === "Search vehicles" && href === "search.html"));
+    assert.equal(links.some(({ href }) => href === "index.html"), false);
+  }
+  assert.deepEqual(ui.getNavLinksForUser(null).slice(0, 3).map(({ label, href }) => [label, href]), [
+    ["Public search", "index.html"], ["About", "about.html"], ["Contact", "contact.html"],
+  ]);
 
   // Confirmation dialog supports Escape keyboard close and restores focus
   const triggerBtn = document.createElement("button");
@@ -183,6 +191,14 @@ test("footer renders the cleaned brand, safe links, dynamic year, and tagline", 
     ["Sign in", "login.html"],
     ["Create an account", "signup.html"],
   ]);
+  const signedIn = ui.renderFooter({ role: "insurance_provider" });
+  const signedInLinks = signedIn.querySelectorAll("a").map((link) => [link.textContent.replace(/\s+/g, " ").trim(), link.href]);
+  assert.ok(signedInLinks.some(([label, href]) => label === "Search vehicles" && href === "search.html"));
+  assert.ok(signedInLinks.some(([label, href]) => label === "Profile" && href === "profile.html"));
+  assert.equal(signedInLinks.some(([label]) => label === "Sign in" || label === "Create an account"), false);
+  assert.equal(signedInLinks.some(([label]) => label === "My requests"), false);
+  const requesterFooter = ui.renderFooter({ role: "public_user" });
+  assert.ok(requesterFooter.textContent.includes("My requests"));
   assert.match(footer.textContent, /Consent-based access/);
   assert.match(footer.textContent, /Privacy by design/);
   assert.match(footer.textContent, /Role accountability/);

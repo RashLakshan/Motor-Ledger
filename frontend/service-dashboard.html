@@ -19,15 +19,17 @@
         <div class="card-header">
           <div>
             <h2 id="create-record-heading">Create service record</h2>
-            <p class="text-sm text-muted">Record a service for a vehicle using its vehicle ID.</p>
+            <p class="text-sm text-muted">Record a service for a registered vehicle.</p>
           </div>
         </div>
         <form id="create-record-form" class="hidden" method="post" novalidate>
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label" for="vehicle-id">Vehicle ID <span class="form-required">*</span></label>
-              <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" required placeholder="Vehicle UUID">
-              <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+              <label class="form-label" for="vehicle-plate">Registration plate <span class="form-required">*</span></label>
+              <input id="vehicle-plate" name="plate_number" class="form-control" type="text" autocomplete="off" required placeholder="WP CAB-4821" aria-describedby="vehicle-plate-error">
+              <p id="vehicle-plate-error" class="form-error hidden" aria-live="polite"></p>
+              <button id="find-vehicle-btn" class="btn btn-secondary mt-2" type="button" disabled>Find vehicle</button>
+              <div id="resolved-vehicle-summary" class="text-sm mt-2 hidden" aria-live="polite"></div>
             </div>
             <div class="form-group">
               <label class="form-label" for="service-date">Service date <span class="form-required">*</span></label>
@@ -47,7 +49,7 @@
           </div>
           <div id="create-form-alert" class="hidden" aria-live="polite"></div>
           <div class="form-actions">
-            <button id="create-submit-btn" class="btn btn-primary" type="submit">Create record</button>
+            <button id="create-submit-btn" class="btn btn-primary" type="submit" disabled>Create record</button>
           </div>
         </form>
       </section>
@@ -58,7 +60,7 @@
             <h2 id="my-records-heading">My service records</h2>
             <p class="text-sm text-muted">Records created by your account.</p>
           </div>
-          <button id="refresh-my-records" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+          <button id="refresh-my-records" class="btn btn-secondary btn-sm" type="button" disabled>Refresh</button>
         </div>
         <div id="my-records-state" aria-live="polite"></div>
       </section>
@@ -72,14 +74,15 @@
         </div>
         <form id="vehicle-lookup-form" class="form-inline hidden" method="post" novalidate>
           <div class="form-group service-lookup-field">
-            <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
-            <input id="lookup-vehicle-id" class="form-control" type="text" placeholder="Vehicle UUID">
-            <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+            <label class="form-label" for="lookup-vehicle-plate">Registration plate</label>
+            <input id="lookup-vehicle-plate" name="plate_number" class="form-control" type="text" autocomplete="off" placeholder="WP CAB-4821" aria-describedby="lookup-vehicle-plate-error">
+            <p id="lookup-vehicle-plate-error" class="form-error hidden" aria-live="polite"></p>
           </div>
           <div class="form-actions service-lookup-actions">
-            <button id="lookup-submit-btn" class="btn btn-secondary" type="submit">Load records</button>
+            <button id="lookup-submit-btn" class="btn btn-secondary" type="submit" disabled>Load records</button>
           </div>
         </form>
+        <div id="lookup-vehicle-summary" class="text-sm mt-2 hidden" aria-live="polite"></div>
         <div id="vehicle-records-state" class="mt-3" aria-live="polite"></div>
       </section>
 

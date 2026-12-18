@@ -82,7 +82,7 @@ export async function initMyRequestsPage({ api = apiClient, auth = requireAuth }
   });
   if (!user) return;
   renderNavbar(user);
-  renderFooter();
+  renderFooter(user);
   renderPageHeader(q("page-header"), {
     title: "My access requests",
     subtitle: "Track the status of vehicle history access requests you have submitted.",

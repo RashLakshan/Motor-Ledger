@@ -73,6 +73,7 @@ test("sanitizeReturnPath rejects external/unsafe redirects and preserves allow-l
   assert.equal(sanitizeReturnPath("login.html", origin), null);
   assert.equal(sanitizeReturnPath("complete-profile.html", origin), null);
   assert.equal(sanitizeReturnPath("unknown-page.html", origin), null);
+  assert.equal(sanitizeReturnPath("search.html?plate=wp%20cab-4821&token=secret", origin), "search.html?plate=WP+CAB-4821");
 
   const validId = "550e8400-e29b-41d4-a716-446655440000";
   const cleaned = sanitizeReturnPath(

@@ -119,6 +119,12 @@ function addDetail(list, label, value, formatter = textValue) {
   list.appendChild(row);
 }
 
+function renderVehicleResultState(container, options) {
+  const state = renderStateBox(container, options);
+  state?.classList.add("vehicle-result-state");
+  return state;
+}
+
 function historyLoginHref(vehicle) {
   const id = typeof vehicle?.id === "string" ? vehicle.id.trim() : "";
   const plate = cleanPlate(vehicle?.plate_number);
@@ -130,59 +136,43 @@ function historyLoginHref(vehicle) {
 
 function renderVehicleResult(container, vehicle, hasSession) {
   container.textContent = "";
-  const card = createEl("article", "card vehicle-result");
-  const heading = createEl("div", "vehicle-result-heading");
-  const headingText = createEl("div");
+  const card = createEl("article", "card vehicle-result-card");
+  const heading = createEl("header", "vehicle-result-header");
+  const headingText = createEl("div", "vehicle-result-identity");
   const plate = textValue(vehicle.plate_number, "Registration plate unavailable");
+  const plateBadge = createEl("span", "vehicle-result-plate", plate);
   headingText.append(
-    createEl("h2", "", `${textValue(vehicle.make)} ${textValue(vehicle.model)}`),
-    createEl("p", "", `Registration plate: ${plate}`)
+    createEl("h2", "vehicle-result-title", `${textValue(vehicle.make)} ${textValue(vehicle.model)}`),
+    plateBadge
   );
   heading.appendChild(headingText);
 
   const registrationStatus =
     typeof vehicle.reg_status === "string" ? vehicle.reg_status.trim() : "";
   if (registrationStatus) {
-    heading.appendChild(
-      createStatusBadge(registrationStatus, formatEnum(registrationStatus))
-    );
+    const badge = createStatusBadge(registrationStatus, formatEnum(registrationStatus));
+    badge.classList.add("vehicle-result-status");
+    heading.appendChild(badge);
   }
   card.appendChild(heading);
 
   const details = createEl("dl", "vehicle-result-details");
   addDetail(details, "Vehicle type", vehicle.vehicle_type, formatVehicleType);
-  addDetail(details, "Make", vehicle.make);
-  addDetail(details, "Model", vehicle.model);
   addDetail(details, "Year", vehicle.year);
   addDetail(details, "Color", vehicle.color);
   addDetail(details, "Fuel type", vehicle.fuel_type, formatFuelType);
-  if (registrationStatus) {
-    const statusRow = createEl("div", "vehicle-result-detail");
-    statusRow.append(
-      createEl("dt", "", "Registration status"),
-      createEl("dd", "", formatEnum(registrationStatus))
-    );
-    details.appendChild(statusRow);
-  }
   card.appendChild(details);
+  card.appendChild(createEl("div", "vehicle-result-divider"));
 
   const href = historyLoginHref(vehicle);
   if (href) {
     const id = typeof vehicle?.id === "string" ? vehicle.id.trim() : "";
     const plateNumber = cleanPlate(vehicle?.plate_number);
     const vehicleHref = `vehicle-details.html?${new URLSearchParams({ id, plate: plateNumber }).toString()}`;
-    const accessNote = createEl("div", "vehicle-access-note");
-    accessNote.appendChild(createEl("h3", "", "Request access to full history"));
-    accessNote.appendChild(
-      createEl(
-        "p",
-        "",
-        hasSession
-          ? "Open the vehicle details to review the summary and request time-limited access. The current vehicle owner must approve your request before private history can be viewed."
-          : "Sign in to request time-limited access. The current vehicle owner must approve your request before private history can be viewed."
-      )
-    );
-    const link = createEl("a", "btn btn-secondary", hasSession ? "View vehicle and request access" : "Sign in to request access");
+    const accessNote = createEl("div", "vehicle-result-access");
+    accessNote.appendChild(createEl("h3", "vehicle-result-access-title", "Request access to full history"));
+    accessNote.appendChild(createEl("p", "vehicle-result-access-copy", "The owner must approve. Approved access lasts 24 hours."));
+    const link = createEl("a", "btn btn-primary vehicle-result-cta", hasSession ? "View vehicle and request access" : "Sign in to request access");
     link.href = hasSession ? vehicleHref : href;
     accessNote.appendChild(link);
     card.appendChild(accessNote);
@@ -205,7 +195,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
   let hasSession = false;
   renderNavbar(null, { layout: "top" });
   renderFooter();
-  renderStateBox(result, {
+  renderVehicleResultState(result, {
     state: "empty",
     title: "Ready to search",
     message: "Enter a registration plate above to view its public vehicle summary.",
@@ -214,7 +204,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
   function showReadyState() {
     displayedPlate = "";
     displayedVehicle = null;
-    renderStateBox(result, {
+    renderVehicleResultState(result, {
       state: "empty",
       title: "Ready to search",
       message: "Enter a registration plate above to view its public vehicle summary.",
@@ -237,7 +227,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
 
     if (!isValidPlateNumber(plate)) {
       setFieldError(input, "Enter a registration plate of 1 to 20 characters.");
-      renderStateBox(result, {
+      renderVehicleResultState(result, {
         state: "validation",
         title: "Enter a registration plate",
         message: "A plate is required and can contain up to 20 characters.",
@@ -251,7 +241,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
     inFlight = true;
     setButtonLoading(submit, true, "Searching…");
     result.setAttribute("aria-busy", "true");
-    renderStateBox(result, {
+    renderVehicleResultState(result, {
       state: "loading",
       title: "Searching vehicle records",
       message: "Looking up the public vehicle summary.",
@@ -281,7 +271,7 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
       }
       const state = publicSearchError(error);
       const retryable = Number(error?.status || 0) === 0 || Number(error?.status || 0) >= 500 || error?.kind === "network";
-      const box = renderStateBox(result, {
+      const box = renderVehicleResultState(result, {
         ...state,
         state: state.state === "server-error" ? "network-error" : state.state,
         actionLabel: retryable ? "Try again" : "",
@@ -301,6 +291,15 @@ export function initPublicSearchPage({ api = apiClient, session = getSession } =
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void search();
+  });
+  document.querySelectorAll(".home-example-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const examplePlate = chip.getAttribute("data-plate");
+      if (!examplePlate) return;
+      input.value = examplePlate;
+      setFieldError(input, "");
+      void search();
+    });
   });
   input.addEventListener("input", () => {
     setFieldError(input, "");
