@@ -145,13 +145,14 @@ Each backend module follows the same structure: `router.py` (HTTP), `service.py`
 pip install -r backend/requirements.txt
 ```
 
-Create `backend/.env`:
+Copy the environment template and fill in the project-specific values:
 
-```env
-DATABASE_URL=postgresql://...
-DIRECT_URL=postgresql://...
-SUPABASE_SECRET_KEY=...
+```bash
+cp backend/.env.example backend/.env
 ```
+
+On Windows PowerShell, use `Copy-Item backend/.env.example backend/.env`.
+See `backend/.env.example` for every supported setting.
 
 Run from the project root:
 
@@ -213,8 +214,15 @@ bypass cached ES modules.
 ### 6. Tests
 
 ```bash
-node --import ./frontend/tests/loader.mjs --test frontend/tests/
+$files = Get-ChildItem .\frontend\tests\*.test.mjs | ForEach-Object { $_.FullName }
+node --import ./frontend/tests/loader.mjs --test $files
 ```
+
+## Project documentation
+
+- [Software Requirements Specification (SRS)](docs/SRS.md)
+- [Database ER Diagram](docs/ER_DIAGRAM.md)
+- [API Documentation](docs/API_DOCUMENTATION.md)
 
 ## How the main flows work
 
