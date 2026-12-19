@@ -3,8 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Create insurance policies and review vehicle insurance history.">
-    <title>Insurance dashboard | Moter-Ledger</title>
+    <meta name="description" content="Motor-Ledger helps insurance providers manage policies and review vehicle insurance history.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2355c9b7%22/%3E%3Cpath d=%22M32 9 49 16v14c0 12-7 20-17 26-10-6-17-14-17-26V16z%22 fill=%22%2310243a%22/%3E%3Cpath d=%22m24 32 6 6 12-13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+    <meta name="theme-color" content="#10243a">
+    <title>Insurance dashboard | Motor-Ledger</title>
     <link rel="stylesheet" href="./css/variables.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/components.css">
@@ -25,9 +27,11 @@
         <form id="create-policy-form" class="hidden" method="post" novalidate>
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label" for="vehicle-id">Vehicle ID <span class="form-required">*</span></label>
-              <input id="vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" required placeholder="Vehicle UUID" aria-describedby="vehicle-id-error">
-              <p id="vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+              <label class="form-label" for="vehicle-plate">Registration plate <span class="form-required">*</span></label>
+              <input id="vehicle-plate" name="plate_number" class="form-control" type="text" autocomplete="off" required placeholder="WP CAB-4821" aria-describedby="vehicle-plate-error">
+              <p id="vehicle-plate-error" class="form-error hidden" aria-live="polite"></p>
+              <button id="find-vehicle-btn" class="btn btn-secondary mt-2" type="button" disabled>Find vehicle</button>
+              <div id="resolved-vehicle-summary" class="text-sm mt-2 hidden" aria-live="polite"></div>
             </div>
             <div class="form-group">
               <label class="form-label" for="policy-no">Policy number <span class="form-required">*</span></label>
@@ -86,18 +90,18 @@
         </div>
         <form id="vehicle-lookup-form" class="form-inline hidden" method="post" novalidate>
           <div class="form-group service-lookup-field">
-            <label class="form-label" for="lookup-vehicle-id">Vehicle ID</label>
-            <input id="lookup-vehicle-id" name="vehicle_id" class="form-control" type="text" autocomplete="off" placeholder="Vehicle UUID" aria-describedby="lookup-vehicle-id-error">
-            <p id="lookup-vehicle-id-error" class="form-error hidden" aria-live="polite"></p>
+            <label class="form-label" for="lookup-vehicle-plate">Registration plate</label>
+            <input id="lookup-vehicle-plate" name="plate_number" class="form-control" type="text" autocomplete="off" placeholder="WP CAB-4821" aria-describedby="lookup-vehicle-plate-error">
+            <p id="lookup-vehicle-plate-error" class="form-error hidden" aria-live="polite"></p>
           </div>
           <div class="form-actions service-lookup-actions">
             <button id="lookup-submit-btn" class="btn btn-secondary" type="submit" disabled>Load policies</button>
           </div>
         </form>
+        <div id="lookup-vehicle-summary" class="text-sm mt-2 hidden" aria-live="polite"></div>
         <div id="vehicle-policies-state" class="mt-3" aria-live="polite"></div>
       </section>
 
-      <p class="text-xs text-muted">Moter-Ledger is an academic prototype and is not an official Sri Lankan government service.</p>
     </main>
 
     <div id="footer-root"></div>

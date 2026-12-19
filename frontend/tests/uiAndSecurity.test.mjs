@@ -20,12 +20,17 @@ test("ui.js renders XSS payloads safely via textContent, pairs icons with text, 
   ui.renderNavbar({ role: "public_user", full_name: xssPayload });
   ui.renderFooter();
 
+  const brandLink = navRoot.querySelector(".navbar-brand");
+  assert.equal(brandLink.getAttribute("aria-label"), "Motor-Ledger");
+  assert.equal(brandLink.querySelector(".navbar-brand-mark").querySelector("svg").getAttribute("aria-hidden"), "true");
+  assert.equal(brandLink.querySelector(".navbar-brand-wordmark").textContent, "Motor-Ledger");
+
   // No injected <script> or <img> elements
   assert.equal(document.querySelectorAll("script").length, 0);
   assert.equal(document.querySelectorAll("img").length, 0);
   assert.ok(navRoot.textContent.includes(xssPayload));
-  assert.match(footerRoot.textContent, /Academic prototype/i);
-  assert.match(footerRoot.textContent, /Not an official Sri Lankan government service/i);
+  assert.match(footerRoot.textContent, /Motor-Ledger/);
+  assert.match(footerRoot.textContent, /Consent-based vehicle history\./);
 
   // Mobile nav toggle + Escape keyboard handling
   const toggleBtn = navRoot.querySelector(".navbar-toggle");
@@ -123,10 +128,23 @@ test("ui.js renders XSS payloads safely via textContent, pairs icons with text, 
   assert.equal(document.querySelectorAll(".toast").length, 0);
 
   // Role nav links check for logged-out and all 7 roles
-  assert.equal(ui.getNavLinksForUser(null).length, 3);
+  assert.equal(ui.getNavLinksForUser(null).length, 5);
+  assert.deepEqual(ui.getNavLinksForUser(null).slice(0, 3).map(({ label, href }) => [label, href]), [
+    ["Public search", "index.html"],
+    ["About", "about.html"],
+    ["Contact", "contact.html"],
+  ]);
   assert.equal(ui.getNavLinksForUser({ role: "vehicle_owner" }).length, 4);
   assert.equal(ui.getNavLinksForUser({ role: "dmt_admin" })[0].href, "dmt-dashboard.html");
   assert.equal(ui.getNavLinksForUser({ role: "police_officer" })[0].href, "police-dashboard.html");
+  for (const role of ["public_user", "vehicle_owner", "police_officer", "insurance_provider", "service_provider", "inspection_provider", "dmt_admin"]) {
+    const links = ui.getNavLinksForUser({ role });
+    assert.ok(links.some(({ label, href }) => label === "Search vehicles" && href === "search.html"));
+    assert.equal(links.some(({ href }) => href === "index.html"), false);
+  }
+  assert.deepEqual(ui.getNavLinksForUser(null).slice(0, 3).map(({ label, href }) => [label, href]), [
+    ["Public search", "index.html"], ["About", "about.html"], ["Contact", "contact.html"],
+  ]);
 
   // Confirmation dialog supports Escape keyboard close and restores focus
   const triggerBtn = document.createElement("button");
@@ -144,6 +162,104 @@ test("ui.js renders XSS payloads safely via textContent, pairs icons with text, 
   const confirmed = await confirmPromise;
   assert.equal(confirmed, false);
   assert.equal(document.activeElement, triggerBtn);
+});
+
+test("footer renders the cleaned brand, safe links, dynamic year, and tagline", async () => {
+  const { document } = installDomMock("/index.html");
+  const root = document.createElement("div");
+  root.id = "footer-root";
+  document.body.appendChild(root);
+  const ui = await import("../js/core/ui.js");
+
+  const footer = ui.renderFooter();
+  assert.equal(footer.tagName, "footer");
+  assert.equal(footer.getAttribute("aria-label"), "Site footer");
+  assert.equal(footer.querySelector(".site-footer-brand-name").textContent, "Motor-Ledger");
+  assert.equal(footer.querySelector(".site-footer-description").textContent, "Digital vehicle identity and consent-based history.");
+  assert.equal(footer.querySelector(".site-footer-copyright").textContent, `© ${new Date().getFullYear()} Motor-Ledger.`);
+  assert.equal(footer.querySelector(".site-footer-tagline").textContent, "Consent-based vehicle history.");
+  for (const removedText of ["SVRSS", "Academic prototype", "Not an official", "fictional", "Moter-Ledger"]) {
+    assert.equal(footer.textContent.includes(removedText), false, `Footer still contains ${removedText}`);
+  }
+
+  const nav = footer.querySelector("nav");
+  assert.equal(nav?.getAttribute("aria-label"), "Footer");
+  assert.deepEqual(nav.querySelectorAll("a").map((link) => [link.textContent.replace(/\s+/g, " ").trim(), link.href]), [
+    ["Search a vehicle", "index.html"],
+    ["About", "about.html"],
+    ["Contact", "contact.html"],
+    ["Sign in", "login.html"],
+    ["Create an account", "signup.html"],
+  ]);
+  const signedIn = ui.renderFooter({ role: "insurance_provider" });
+  const signedInLinks = signedIn.querySelectorAll("a").map((link) => [link.textContent.replace(/\s+/g, " ").trim(), link.href]);
+  assert.ok(signedInLinks.some(([label, href]) => label === "Search vehicles" && href === "search.html"));
+  assert.ok(signedInLinks.some(([label, href]) => label === "Profile" && href === "profile.html"));
+  assert.equal(signedInLinks.some(([label]) => label === "Sign in" || label === "Create an account"), false);
+  assert.equal(signedInLinks.some(([label]) => label === "My requests"), false);
+  const requesterFooter = ui.renderFooter({ role: "public_user" });
+  assert.ok(requesterFooter.textContent.includes("My requests"));
+  assert.match(footer.textContent, /Consent-based access/);
+  assert.match(footer.textContent, /Privacy by design/);
+  assert.match(footer.textContent, /Role accountability/);
+  assert.equal(footer.querySelectorAll("svg").length, 9);
+  for (const icon of footer.querySelectorAll("svg")) assert.equal(icon.getAttribute("aria-hidden"), "true");
+});
+
+test("footer replaces mount content, does not duplicate, and tolerates a missing mount", async () => {
+  const { document } = installDomMock("/login.html");
+  const root = document.createElement("div");
+  root.id = "footer-root";
+  const previous = document.createElement("p");
+  previous.textContent = "stale mount content";
+  root.appendChild(previous);
+  document.body.appendChild(root);
+  const ui = await import("../js/core/ui.js");
+
+  ui.renderFooter();
+  ui.renderFooter();
+  assert.equal(root.querySelectorAll("footer").length, 1);
+  assert.equal(root.querySelector("footer").classList.contains("site-footer"), true);
+  assert.equal(root.textContent.includes("stale mount content"), false);
+  root.remove();
+  assert.doesNotThrow(() => ui.renderFooter());
+
+  const explicitMount = document.createElement("div");
+  const returned = ui.renderFooter(explicitMount);
+  assert.equal(explicitMount.querySelectorAll("footer").length, 1);
+  assert.equal(returned, explicitMount.querySelector("footer"));
+});
+
+test("footer rendering code contains no unsafe HTML sinks", () => {
+  const uiSource = fs.readFileSync(path.resolve(process.cwd(), "frontend/js/core/ui.js"), "utf8");
+  const start = uiSource.indexOf("export function renderFooter(");
+  const end = uiSource.indexOf("\n/**", start);
+  assert.ok(start >= 0 && end > start);
+  const footerSource = uiSource.slice(start, end);
+  assert.equal(/\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/.test(footerSource), false);
+  assert.match(footerSource, /createEl\("footer"/);
+  assert.match(footerSource, /createIcon\(/);
+});
+
+test("frontend pages and test guards use the production brand and renamed flag", () => {
+  const frontendDir = path.resolve(process.cwd(), "frontend");
+  const htmlFiles = fs.readdirSync(frontendDir).filter((file) => file.endsWith(".html"));
+  for (const file of htmlFiles) {
+    const source = fs.readFileSync(path.join(frontendDir, file), "utf8");
+    assert.doesNotMatch(source, /Moter-Ledger|SVRSS|Academic prototype|not an official|fictional/i, file);
+  }
+
+  const pageDir = path.join(frontendDir, "js", "pages");
+  const testDir = path.join(frontendDir, "tests");
+  const pageFiles = fs.readdirSync(pageDir).filter((file) => file.endsWith(".js"));
+  const testFiles = fs.readdirSync(testDir).filter((file) => file.endsWith(".mjs"));
+  const pageSources = pageFiles.map((file) => fs.readFileSync(path.join(pageDir, file), "utf8"));
+  const testSources = testFiles.map((file) => fs.readFileSync(path.join(testDir, file), "utf8"));
+  assert.ok(pageSources.some((source) => source.includes("__MOTOR_LEDGER_TEST__")));
+  assert.ok(testSources.some((source) => source.includes("__MOTOR_LEDGER_TEST__")));
+  for (const source of [...pageSources, ...testSources]) {
+    assert.equal(source.includes(["__", "MOTER_LEDGER_TEST__"].join("")), false);
+  }
 });
 
 test("static security & CSS accessibility audit (excluding DMT dashboard files)", () => {

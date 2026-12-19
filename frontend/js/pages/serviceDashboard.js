@@ -1,6 +1,14 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
-import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
-import { formatDateSL, formatDateTimeSL } from "../core/formatters.js";
+import { requireAuth, getHomeUrlForRole } from "../core/authGuard.js";
+import { cleanPlate, formatDateSL, formatDateTimeSL, isValidPlateNumber } from "../core/formatters.js";
+import {
+  CONFIRM_PLATE_MESSAGE,
+  INVALID_PLATE_MESSAGE,
+  UNKNOWN_PLATE_MESSAGE,
+  plateLookupError,
+  renderVehiclePlateSummary,
+  resolveVehicleByPlate,
+} from "./vehiclePlateLookup.js";
 import {
   createEl,
   renderApiErrorState,
@@ -12,6 +20,7 @@ import {
   setFieldError,
   clearFormErrors,
   applyApiValidationErrors,
+  showConfirmDialog,
   showAlert,
   clearAlert,
   showToast,
@@ -37,17 +46,30 @@ function parseMileage(value) {
   return { value: n, error: "" };
 }
 
-function validateCreatePayload({ vehicleId, serviceDate, mileageRaw, description }) {
+function validateCreatePayload({ serviceDate, mileageRaw, description }) {
   const errors = {};
-  if (!isValidUuid(vehicleId)) errors.vehicle_id = "Enter a valid vehicle UUID.";
   if (!serviceDate) errors.service_date = "Service date is required.";
   const mileage = parseMileage(mileageRaw);
   if (mileage.error) errors.mileage = mileage.error;
   if (!description.trim()) errors.description = "Description is required.";
-  return { ok: Object.keys(errors).length === 0, errors, mileage: mileage.value, vehicleId: vehicleId.trim(), description: description.trim() };
+  return { ok: Object.keys(errors).length === 0, errors, mileage: mileage.value, description: description.trim() };
+}
+
+function verifyMutationRecord(value, { expectedId = null, vehicleId = null, message }) {
+  const validObject = value && typeof value === "object" && !Array.isArray(value);
+  const hasId = validObject && value.id !== undefined && value.id !== null && String(value.id).trim() !== "";
+  const idMatches = expectedId === null || (hasId && String(value.id) === String(expectedId));
+  const vehicleMatches = vehicleId === null || (validObject && String(value.vehicle_id) === String(vehicleId));
+  if (!validObject || !hasId || !idMatches || !vehicleMatches) {
+    const error = new ApiError(message, 502);
+    error.unverifiedMutation = true;
+    throw error;
+  }
+  return value;
 }
 
 function errorMessage(err, fallback) {
+  if (err?.unverifiedMutation && err.message) return err.message;
   if (err instanceof ApiError && err.status >= 500) {
     return "The service record service is temporarily unavailable. Please try again shortly.";
   }
@@ -58,7 +80,7 @@ function errorMessage(err, fallback) {
   return fallback;
 }
 
-function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, emptyMessage, showActions = true, currentUserId = null }) {
+function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, emptyMessage, currentUserId = null, caption = "Service records", vehiclePlate = "" }) {
   container.textContent = "";
   if (!Array.isArray(records) || records.length === 0) {
     renderStateBox(container, { state: "empty", title: emptyTitle, message: emptyMessage });
@@ -68,13 +90,15 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
   const wrap = createEl("div", "table-wrapper");
   wrap.setAttribute("tabindex", "0");
   wrap.setAttribute("role", "region");
-  wrap.setAttribute("aria-label", "Service records");
+  wrap.setAttribute("aria-label", caption);
   const table = createEl("table", "data-table");
-  table.appendChild(createEl("caption", "sr-only", "Service records"));
+  table.appendChild(createEl("caption", "sr-only", caption));
   const thead = createEl("thead");
   const hr = createEl("tr");
-  const cols = ["Service date", "Vehicle ID", "Mileage (km)", "Description", "Created"];
-  if (showActions) cols.push("Actions");
+  const hasPlate = Boolean(vehiclePlate) || records.some((record) => record.plate_number);
+  const cols = ["Service date"];
+  if (hasPlate) cols.push("Registration plate");
+  cols.push("Mileage (km)", "Description", "Created", "Actions");
   for (const label of cols) { const th = createEl("th", "", label); th.scope = "col"; hr.appendChild(th); }
   thead.appendChild(hr);
   const tbody = createEl("tbody");
@@ -83,7 +107,7 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
     const tr = createEl("tr");
     const cells = [
       ["Service date", formatDateSL(rec.service_date)],
-      ["Vehicle ID", rec.vehicle_id],
+      ...(hasPlate ? [["Registration plate", rec.plate_number || vehiclePlate || "—"]] : []),
       ["Mileage (km)", rec.mileage ?? "—"],
       ["Description", rec.description],
       ["Created", formatDateTimeSL(rec.created_at)],
@@ -93,7 +117,7 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
       td.setAttribute("data-label", label);
       tr.appendChild(td);
     }
-    if (showActions) {
+    {
       const td = createEl("td");
       td.setAttribute("data-label", "Actions");
       const canManage = !currentUserId || String(rec.created_by) === String(currentUserId);
@@ -119,15 +143,15 @@ function renderRecordsTable(container, records, { onEdit, onDelete, emptyTitle, 
   container.appendChild(wrap);
 }
 
-export async function initServiceDashboardPage() {
-  const user = await requireAuth(["service_provider"], {
+export async function initServiceDashboardPage({ api = apiClient, auth = requireAuth, confirm = showConfirmDialog } = {}) {
+  const user = await auth(["service_provider"], {
     onForbidden: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "service dashboard" }),
     onError: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "service dashboard", onRetry: () => window.location.reload() }),
   });
   if (!user) return;
 
   renderNavbar(user);
-  renderFooter();
+  renderFooter(user);
   renderPageHeader(q("page-header"), {
     title: "Service dashboard",
     subtitle: "Create and manage vehicle service records.",
@@ -139,11 +163,21 @@ export async function initServiceDashboardPage() {
   let myRecords = [];
   let vehicleRecords = [];
   let currentVehicleLookupId = "";
+  let currentVehiclePlate = "";
+  let currentVehicleLookupRevision = 0;
+  let myRecordsLoaded = false;
+  let vehicleRecordsLoaded = false;
+  let resolvedCreateVehicle = null;
+  let createPlateRevision = 0;
+  let createLookupInFlight = false;
+  let createInFlight = false;
+  let editSaveInFlight = false;
+  let deleteInFlight = false;
 
   async function loadMyRecords() {
-    renderStateBox(myState, { state: "loading", title: "Loading records", message: "Fetching your service records..." });
+    if (!myRecordsLoaded) renderStateBox(myState, { state: "loading", title: "Loading records", message: "Fetching your service records..." });
     try {
-      const data = await apiClient.get("/service-records/my-records");
+      const data = await api.get("/service-records/my-records");
       if (!Array.isArray(data)) throw new ApiError("The service record response was not in the expected format.", 500);
       myRecords = data;
       renderRecordsTable(myState, myRecords, {
@@ -152,17 +186,22 @@ export async function initServiceDashboardPage() {
         emptyTitle: "No service records yet",
         emptyMessage: "Service records you create will appear here.",
         currentUserId: user.id,
+        caption: "My service records",
       });
+      myRecordsLoaded = true;
     } catch (err) {
-      renderApiErrorState(myState, err, { contextLabel: "service records", onRetry: loadMyRecords });
+      if (!myRecordsLoaded) renderApiErrorState(myState, err, { contextLabel: "service records", onRetry: loadMyRecords });
+      else showToast(`Service records could not be refreshed. ${errorMessage(err, "Try again shortly.")}`, "error");
     }
   }
 
-  async function loadVehicleRecords(vehicleId) {
+  async function loadVehicleRecords(vehicleId, requestRevision = null) {
+    if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
     currentVehicleLookupId = vehicleId;
-    renderStateBox(vehicleState, { state: "loading", title: "Loading vehicle records", message: "Fetching service records for this vehicle..." });
+    if (!vehicleRecordsLoaded) renderStateBox(vehicleState, { state: "loading", title: "Loading vehicle records", message: "Fetching service records for this vehicle..." });
     try {
-      const data = await apiClient.get(`/service-records/vehicle/${encodeURIComponent(vehicleId)}`);
+      const data = await api.get(`/service-records/vehicle/${encodeURIComponent(vehicleId)}`);
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
       if (!Array.isArray(data)) throw new ApiError("The service record response was not in the expected format.", 500);
       vehicleRecords = data;
       renderRecordsTable(vehicleState, vehicleRecords, {
@@ -171,23 +210,31 @@ export async function initServiceDashboardPage() {
         emptyTitle: "No records found for this vehicle",
         emptyMessage: "No service records were found for the specified vehicle.",
         currentUserId: user.id,
+        caption: currentVehiclePlate ? `Service records for ${currentVehiclePlate}` : "Vehicle service records",
+        vehiclePlate: currentVehiclePlate,
       });
+      vehicleRecordsLoaded = true;
     } catch (err) {
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
+      if (vehicleRecordsLoaded) {
+        showToast(`Service history could not be refreshed. ${errorMessage(err, "Try again shortly.")}`, "error");
+        return;
+      }
       if (err instanceof ApiError && err.status === 403) {
         renderStateBox(vehicleState, { state: "permission-denied", title: "Access denied", message: "You do not have permission to view service records for this vehicle." });
         return;
       }
       if (err instanceof ApiError && err.status === 404) {
-        renderStateBox(vehicleState, { state: "not-found", title: "Vehicle not found", message: "No vehicle was found for the provided ID." });
+        renderStateBox(vehicleState, { state: "not-found", title: "Vehicle not found", message: "No vehicle was found for the provided registration plate." });
         return;
       }
-      renderApiErrorState(vehicleState, err, { contextLabel: "vehicle service records", onRetry: () => loadVehicleRecords(vehicleId) });
+      renderApiErrorState(vehicleState, err, { contextLabel: "vehicle service records", onRetry: () => loadVehicleRecords(vehicleId, requestRevision) });
     }
   }
 
   // Create
   const createForm = q("create-record-form");
-  [q("vehicle-id"), q("service-date"), q("mileage"), q("description")].forEach((input) => {
+  [q("vehicle-plate"), q("service-date"), q("mileage"), q("description")].forEach((input) => {
     input?.addEventListener("input", () => {
       setFieldError(input, "");
       clearAlert(q("create-form-alert"));
@@ -195,41 +242,68 @@ export async function initServiceDashboardPage() {
   });
   createForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (createInFlight) return;
     clearAlert(q("create-form-alert"));
     clearFormErrors(createForm);
 
-    const vehicleId = q("vehicle-id").value.trim();
+    const plateInput = q("vehicle-plate");
+    const plate = cleanPlate(plateInput.value);
     const serviceDate = q("service-date").value;
     const mileageRaw = q("mileage").value;
     const description = q("description").value;
-    const v = validateCreatePayload({ vehicleId, serviceDate, mileageRaw, description });
+    const v = validateCreatePayload({ serviceDate, mileageRaw, description });
 
     if (!v.ok) {
-      if (v.errors.vehicle_id) setFieldError(q("vehicle-id"), v.errors.vehicle_id);
       if (v.errors.service_date) setFieldError(q("service-date"), v.errors.service_date);
       if (v.errors.mileage) setFieldError(q("mileage"), v.errors.mileage);
       if (v.errors.description) setFieldError(q("description"), v.errors.description);
       return;
     }
+    if (!isValidPlateNumber(plate)) setFieldError(plateInput, INVALID_PLATE_MESSAGE);
+    else if (!resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) setFieldError(plateInput, CONFIRM_PLATE_MESSAGE);
+    if (!isValidPlateNumber(plate) || !resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) {
+      showAlert(q("create-form-alert"), "Please find and confirm the vehicle before creating the record.", "error");
+      return;
+    }
 
     const submitBtn = q("create-submit-btn");
+    const createdVehicle = resolvedCreateVehicle;
+    createInFlight = true;
     setButtonLoading(submitBtn, true, "Creating...");
     try {
-      await apiClient.post("/service-records", {
-        vehicle_id: v.vehicleId,
+      const response = await api.post("/service-records", {
+        vehicle_id: createdVehicle.id,
         service_date: serviceDate,
         mileage: v.mileage,
         description: v.description,
       });
-      showToast("Service record created.", "success");
+      verifyMutationRecord(response, {
+        vehicleId: createdVehicle.id,
+        message: "The server did not confirm that the service record was created.",
+      });
       createForm.reset();
+      resolvedCreateVehicle = null;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+      if (String(currentVehicleLookupId) !== String(createdVehicle.id)) vehicleRecordsLoaded = false;
+      currentVehiclePlate = createdVehicle.plate_number;
+      currentVehicleLookupRevision += 1;
+      q("lookup-vehicle-plate").value = createdVehicle.plate_number;
+      renderVehiclePlateSummary(q("lookup-vehicle-summary"), createdVehicle);
       await loadMyRecords();
-      if (currentVehicleLookupId && currentVehicleLookupId === v.vehicleId) {
-        await loadVehicleRecords(currentVehicleLookupId);
-      }
+      await loadVehicleRecords(createdVehicle.id, currentVehicleLookupRevision);
+      showToast("Service record created.", "success");
     } catch (err) {
+      if (err?.unverifiedMutation) {
+        if (String(currentVehicleLookupId) !== String(createdVehicle.id)) vehicleRecordsLoaded = false;
+        currentVehiclePlate = createdVehicle.plate_number;
+        currentVehicleLookupRevision += 1;
+        q("lookup-vehicle-plate").value = createdVehicle.plate_number;
+        renderVehiclePlateSummary(q("lookup-vehicle-summary"), createdVehicle);
+        await loadMyRecords();
+        await loadVehicleRecords(createdVehicle.id, currentVehicleLookupRevision);
+      }
       if (err instanceof ApiError && err.fieldErrors) {
-        if (err.fieldErrors.vehicle_id) setFieldError(q("vehicle-id"), err.fieldErrors.vehicle_id);
+        if (err.fieldErrors.vehicle_id || err.fieldErrors.plate_number) setFieldError(plateInput, err.fieldErrors.vehicle_id || err.fieldErrors.plate_number);
         if (err.fieldErrors.service_date) setFieldError(q("service-date"), err.fieldErrors.service_date);
         if (err.fieldErrors.mileage) setFieldError(q("mileage"), err.fieldErrors.mileage);
         if (err.fieldErrors.description) setFieldError(q("description"), err.fieldErrors.description);
@@ -237,6 +311,7 @@ export async function initServiceDashboardPage() {
       showAlert(q("create-form-alert"), errorMessage(err, "Could not create the service record."), "error");
     } finally {
       setButtonLoading(submitBtn, false);
+      createInFlight = false;
     }
   });
 
@@ -251,17 +326,91 @@ export async function initServiceDashboardPage() {
   q("vehicle-lookup-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearFormErrors(q("vehicle-lookup-form"));
-    const id = q("lookup-vehicle-id").value.trim();
-    if (!isValidUuid(id)) {
-      setFieldError(q("lookup-vehicle-id"), "Enter a valid vehicle UUID.");
+    const input = q("lookup-vehicle-plate");
+    const plate = cleanPlate(input.value);
+    currentVehicleLookupRevision += 1;
+    const revision = currentVehicleLookupRevision;
+    currentVehicleLookupId = "";
+    currentVehiclePlate = "";
+    vehicleRecordsLoaded = false;
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(input, INVALID_PLATE_MESSAGE);
       return;
     }
+    setFieldError(input, "");
     const btn = q("lookup-submit-btn");
     setButtonLoading(btn, true, "Loading...");
-    try { await loadVehicleRecords(id); } finally { setButtonLoading(btn, false); }
+    try {
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      currentVehiclePlate = vehicle.plate_number;
+      renderVehiclePlateSummary(q("lookup-vehicle-summary"), vehicle);
+      await loadVehicleRecords(vehicle.id, revision);
+    } catch (error) {
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") {
+        setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+        renderStateBox(vehicleState, { state: "not-found", title: "No matching vehicle found", message: "No service history is available for this registration plate." });
+      } else if (kind === "invalid") setFieldError(input, "Check the registration plate and try again.");
+      else renderStateBox(vehicleState, {
+        state: "network-error",
+        title: "Could not look up this vehicle",
+        message: errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."),
+        actionLabel: "Try again",
+        onAction: () => q("vehicle-lookup-form").requestSubmit(),
+      });
+    } finally { setButtonLoading(btn, false); }
   });
-  q("lookup-vehicle-id")?.addEventListener("input", () => {
-    setFieldError(q("lookup-vehicle-id"), "");
+  q("lookup-vehicle-plate")?.addEventListener("input", () => {
+    currentVehicleLookupRevision += 1;
+    currentVehicleLookupId = "";
+    currentVehiclePlate = "";
+    vehicleRecordsLoaded = false;
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    setFieldError(q("lookup-vehicle-plate"), "");
+    renderStateBox(vehicleState, { state: "empty", title: "Enter a registration plate", message: "Load service history for a vehicle you are authorized to review." });
+  });
+
+  async function findCreateVehicle() {
+    if (createLookupInFlight) return;
+    const input = q("vehicle-plate");
+    const plate = cleanPlate(input.value);
+    const revision = createPlateRevision;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    clearAlert(q("create-form-alert"));
+    if (!isValidPlateNumber(plate)) { setFieldError(input, INVALID_PLATE_MESSAGE); return; }
+    setFieldError(input, "");
+    createLookupInFlight = true;
+    setButtonLoading(q("find-vehicle-btn"), true, "Finding...");
+    try {
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      resolvedCreateVehicle = vehicle;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"), vehicle);
+    } catch (error) {
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+      else if (kind === "invalid") setFieldError(input, "Check the registration plate and try again.");
+      else showAlert(q("create-form-alert"), errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."), "error");
+    } finally {
+      createLookupInFlight = false;
+      setButtonLoading(q("find-vehicle-btn"), false);
+    }
+  }
+  q("find-vehicle-btn")?.addEventListener("click", findCreateVehicle);
+  q("vehicle-plate")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); return findCreateVehicle(); }
+  });
+  q("vehicle-plate")?.addEventListener("input", () => {
+    createPlateRevision += 1;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    setFieldError(q("vehicle-plate"), "");
+    clearAlert(q("create-form-alert"));
   });
 
   // Edit modal
@@ -308,6 +457,7 @@ export async function initServiceDashboardPage() {
 
   q("edit-record-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (editSaveInFlight) return;
     clearAlert(q("edit-form-alert"));
     clearFormErrors(q("edit-record-form"));
     const recordId = q("edit-record-id").value;
@@ -325,18 +475,29 @@ export async function initServiceDashboardPage() {
     }
 
     const btn = q("edit-save-btn");
+    editSaveInFlight = true;
     setButtonLoading(btn, true, "Saving...");
     try {
-      await apiClient.patch(`/service-records/${encodeURIComponent(recordId)}`, {
+      const record = [...myRecords, ...vehicleRecords].find((item) => String(item.id) === String(recordId));
+      const response = await api.patch(`/service-records/${encodeURIComponent(recordId)}`, {
         service_date: serviceDate,
         mileage: mileageParsed.value,
         description,
       });
-      showToast("Service record updated.", "success");
+      verifyMutationRecord(response, {
+        expectedId: recordId,
+        vehicleId: record?.vehicle_id ?? null,
+        message: "The server did not confirm that the service record was updated.",
+      });
       closeEditModal();
       await loadMyRecords();
-      if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId);
+      if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId, currentVehicleLookupRevision);
+      showToast("Service record updated.", "success");
     } catch (err) {
+      if (err?.unverifiedMutation) {
+        await loadMyRecords();
+        if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId, currentVehicleLookupRevision);
+      }
       if (err instanceof ApiError && err.status === 422) {
         applyApiValidationErrors(q("edit-record-form"), err, q("edit-form-alert"));
       } else {
@@ -344,31 +505,54 @@ export async function initServiceDashboardPage() {
       }
     } finally {
       setButtonLoading(btn, false);
+      editSaveInFlight = false;
     }
   });
 
   async function handleDelete(record, btn) {
-    const ok = window.confirm("Delete this service record? This action cannot be undone.");
-    if (!ok) return;
-    setButtonLoading(btn, true, "Deleting...");
+    if (deleteInFlight) return;
+    deleteInFlight = true;
     try {
-      await apiClient.del(`/service-records/${encodeURIComponent(record.id)}`);
-      showToast("Service record deleted.", "success");
+      const recordPlate = record.plate_number || (String(record.vehicle_id) === String(currentVehicleLookupId) ? currentVehiclePlate : "");
+      const confirmed = await confirm({
+        title: `Delete service record from ${formatDateSL(record.service_date)}${recordPlate ? ` for ${recordPlate}` : ""}?`,
+        message: "This service record cannot be undone once deleted.",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+      if (!confirmed) return;
+      setButtonLoading(btn, true, "Deleting...");
+      const response = await api.del(`/service-records/${encodeURIComponent(record.id)}`);
+      if (response !== null && response !== undefined) {
+        const error = new ApiError("The server did not confirm that the service record was deleted.", 502);
+        error.unverifiedMutation = true;
+        throw error;
+      }
       await loadMyRecords();
-      if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId);
+      if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId, currentVehicleLookupRevision);
+      showToast("Service record deleted.", "success");
     } catch (err) {
       showToast(errorMessage(err, "Could not delete the service record."), "error");
+      if (err?.unverifiedMutation) {
+        await loadMyRecords();
+        if (currentVehicleLookupId) await loadVehicleRecords(currentVehicleLookupId, currentVehicleLookupRevision);
+      }
+    } finally {
       setButtonLoading(btn, false);
+      deleteInFlight = false;
     }
   }
 
   // Initial load
-  renderStateBox(vehicleState, { state: "empty", title: "Enter a vehicle ID", message: "Load service records for a vehicle to view vehicle-scoped history." });
+  renderStateBox(vehicleState, { state: "empty", title: "Enter a registration plate", message: "Load service history for a vehicle you are authorized to review." });
   createForm?.classList.remove("hidden");
   q("vehicle-lookup-form")?.classList.remove("hidden");
+  for (const id of ["find-vehicle-btn", "create-submit-btn", "lookup-submit-btn", "refresh-my-records"]) {
+    if (q(id)) q(id).disabled = false;
+  }
   await loadMyRecords();
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initServiceDashboardPage();
 }

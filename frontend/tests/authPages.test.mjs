@@ -90,7 +90,7 @@ test("login.js routes 404 /users/me to complete-profile.html and honors safe ?ne
     "/login.html",
     `?next=${encodeURIComponent(`vehicle-details.html?id=${validId}`)}`
   );
-  window.__MOTER_LEDGER_TEST__ = true;
+  window.__MOTOR_LEDGER_TEST__ = true;
 
   // Start logged out
   globalThis.__mockSupabaseState.session = null;
@@ -143,7 +143,7 @@ test("login.js routes 404 /users/me to complete-profile.html and honors safe ?ne
 
 test("signup.js shows check-your-email state when session is null and never calls /complete-profile", async () => {
   const { document, window } = installDomMock("/signup.html");
-  window.__MOTER_LEDGER_TEST__ = true;
+  window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = null;
 
   let fetchCalls = 0;
@@ -180,7 +180,7 @@ test("signup.js shows check-your-email state when session is null and never call
 test("setPassword.js shows expired state when no invite session exists and routes 404 to complete-profile when active", async () => {
   // Case 1: Missing/expired invite session
   let dom = installDomMock("/set-password.html");
-  dom.window.__MOTER_LEDGER_TEST__ = true;
+  dom.window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = null;
 
   let els = buildFormMount(dom.document, [
@@ -209,7 +209,7 @@ test("setPassword.js shows expired state when no invite session exists and route
 
   // Case 2: Valid invite session -> updates password and routes 404 /users/me to complete-profile.html
   dom = installDomMock("/set-password.html");
-  dom.window.__MOTER_LEDGER_TEST__ = true;
+  dom.window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = { access_token: "invite-jwt" };
   els = buildFormMount(dom.document, [
     ["invite-status-badge", "div"],
@@ -249,7 +249,7 @@ test("setPassword.js shows expired state when no invite session exists and route
 
 test("completeProfile.js submits only schema fields and routes by API role", async () => {
   const { document, window } = installDomMock("/complete-profile.html");
-  window.__MOTER_LEDGER_TEST__ = true;
+  window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = { access_token: "jwt-123" };
 
   const requests = [];
@@ -310,7 +310,7 @@ test("completeProfile.js submits only schema fields and routes by API role", asy
 test("profile.js keeps NIC/role/org read-only, allows owner edits without NIC, and locks institutional edits", async () => {
   // Case 1: vehicle_owner can edit full_name/phone/address (NIC omitted)
   let dom = installDomMock("/profile.html");
-  dom.window.__MOTER_LEDGER_TEST__ = true;
+  dom.window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = { access_token: "jwt-owner" };
 
   const patchBodies = [];
@@ -393,7 +393,7 @@ test("profile.js keeps NIC/role/org read-only, allows owner edits without NIC, a
 
   // Case 2: police_officer sees read-only contact fields and hidden Save button
   dom = installDomMock("/profile.html");
-  dom.window.__MOTER_LEDGER_TEST__ = true;
+  dom.window.__MOTOR_LEDGER_TEST__ = true;
   globalThis.__mockSupabaseState.session = { access_token: "jwt-police" };
   globalThis.fetch = async () => ({
     status: 200,

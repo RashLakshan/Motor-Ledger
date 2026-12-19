@@ -15,6 +15,13 @@ const OWNER = {
   full_name: "Current Owner",
 };
 
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
 function mountPage(document) {
   for (const id of [
     "navbar-root",
@@ -84,7 +91,7 @@ test("owner page role guard uses the backend vehicle_owner profile before owner 
   assert.match(document.getElementById("access-state").textContent, /Access denied/);
 });
 
-test("owner queue uses authenticated owner endpoints and displays joined plate and requester ID read-only for expired requests", async () => {
+test("owner queue uses request plate data and never renders requester UUIDs", async () => {
   const { document } = installDomMock("/owner-dashboard.html");
   mountPage(document);
   const paths = [];
@@ -103,6 +110,8 @@ test("owner queue uses authenticated owner endpoints and displays joined plate a
     id: "request-1",
     vehicle_id: "vehicle-1",
     requester_id: "requester-account-uuid",
+    requester_name: "Nimal Perera",
+    plate_number: "WP CAB-4821",
     owner_id: "owner-1",
     status: "pending",
     expires_at: "2000-01-01T00:00:00Z",
@@ -133,7 +142,8 @@ test("owner queue uses authenticated owner endpoints and displays joined plate a
   assert.match(document.getElementById("vehicles-state").textContent, /WP CAB-4821/);
   const requestText = document.getElementById("requests-state").textContent;
   assert.match(requestText, /WP CAB-4821/);
-  assert.match(requestText, /Requester ID: requester-account-uuid/);
+  assert.match(requestText, /Nimal Perera/);
+  assert.doesNotMatch(requestText, /requester-account-uuid|Requester ID/);
   assert.match(requestText, /Expired/);
   assert.doesNotMatch(requestText, /sensitive-vin|sensitive-engine/);
   assert.match(document.getElementById("refresh-status").textContent, /Sri Lanka time/);
@@ -231,6 +241,197 @@ test("pending incoming request renders approve/reject actions and PATCHes decisi
   const getCalls = calls.filter((c) => c[0] === "GET").map((c) => c[1]);
   assert.ok(getCalls.filter((p) => p === "/access-requests/incoming").length >= 2);
   window.confirm = originalConfirm;
+});
+
+test("incoming request uses its plate and requester name when the vehicle list fails", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  const incomingRequest = {
+    id: "request-with-plate", vehicle_id: "vehicle-missing", plate_number: "WP ABC-1234",
+    requester_id: "private-requester-uuid", requester_name: "Amaya Silva", owner_id: "owner-1",
+    status: "pending", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-14T10:00:00Z",
+  };
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        if (path === "/vehicles/my-vehicles") throw Object.assign(new Error("Unavailable"), { status: 503 });
+        if (path === "/access-requests/incoming") return [incomingRequest];
+      },
+    },
+    ...createUi(document),
+  });
+  await controller.initialize();
+  const rendered = document.getElementById("requests-state").textContent;
+  assert.match(rendered, /WP ABC-1234/);
+  assert.match(rendered, /Amaya Silva/);
+  assert.doesNotMatch(rendered, /private-requester-uuid|Requester ID/);
+});
+
+test("verified decision updates the row and counts before refresh, even when background refresh fails", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  const originalConfirm = window.confirm;
+  window.confirm = () => true;
+  const incoming = {
+    id: "decision-request", vehicle_id: "vehicle-1", plate_number: "WP CAB-4821",
+    requester_id: "requester-id", requester_name: "Test Requester", owner_id: "owner-1",
+    status: "pending", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-14T10:00:00Z",
+  };
+  const approved = { ...incoming, status: "approved", expires_at: "2099-01-02T00:00:00Z" };
+  const patchResult = deferred();
+  const racingRequestRefresh = deferred();
+  const getCounts = new Map();
+  const toasts = [];
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        const count = (getCounts.get(path) || 0) + 1;
+        getCounts.set(path, count);
+        if (path === "/access-requests/incoming" && count === 2) return racingRequestRefresh.promise;
+        if (count > 1) throw Object.assign(new Error("Refresh unavailable"), { status: 503 });
+        return path === "/vehicles/my-vehicles" ? [{ id: "vehicle-1", plate_number: incoming.plate_number }] : [incoming];
+      },
+      patch: async () => patchResult.promise,
+    },
+    showToast: (message, kind) => toasts.push({ message, kind }),
+    ...createUi(document),
+  });
+  await controller.initialize();
+  const buttons = document.getElementById("requests-state").querySelectorAll("button");
+  buttons[0].click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await controller.refresh({ background: true });
+  assert.equal(getCounts.get("/access-requests/incoming"), 1, "background refresh must skip the active decision");
+  const alreadyRunningRefresh = controller.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  patchResult.resolve(approved);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(document.getElementById("pending-count").textContent, "0", "verified PATCH updates local counts immediately");
+  racingRequestRefresh.resolve([incoming]);
+  await alreadyRunningRefresh;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const stateText = document.getElementById("requests-state").textContent;
+  assert.match(stateText, /approved/i);
+  assert.match(stateText, /Access ends/);
+  assert.equal(document.getElementById("pending-count").textContent, "0");
+  assert.equal(document.getElementById("request-count").textContent, "1");
+  assert.ok(toasts.some((toast) => toast.kind === "success"));
+  assert.match(document.getElementById("refresh-status").textContent, /could not be refreshed/i);
+  window.confirm = originalConfirm;
+});
+
+test("mismatched decision response is an error, restores buttons, and refreshes the row", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  const originalConfirm = window.confirm;
+  window.confirm = () => true;
+  const incoming = {
+    id: "mismatch-request", vehicle_id: "vehicle-1", plate_number: "WP CAB-4821",
+    requester_id: "requester-id", requester_name: "Test Requester", owner_id: "owner-1",
+    status: "pending", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-14T10:00:00Z",
+  };
+  let gets = 0;
+  const toasts = [];
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        if (path === "/vehicles/my-vehicles") return [{ id: "vehicle-1", plate_number: incoming.plate_number }];
+        gets += 1;
+        return gets === 1 ? [incoming] : [{ ...incoming, status: "rejected" }];
+      },
+      patch: async () => ({ ...incoming, id: "wrong-id", status: "approved" }),
+    },
+    showToast: (message, kind) => toasts.push({ message, kind }),
+    ...createUi(document),
+  });
+  await controller.initialize();
+  const buttons = document.getElementById("requests-state").querySelectorAll("button");
+  buttons[0].click();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(buttons[1].disabled, false);
+  assert.ok(toasts.some((toast) => toast.kind === "error"));
+  assert.equal(toasts.some((toast) => toast.kind === "success"), false);
+  assert.match(document.getElementById("requests-state").textContent, /rejected/i);
+  window.confirm = originalConfirm;
+});
+
+test("already-answered 400 shows the backend reason and refreshes current status", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  const originalConfirm = window.confirm;
+  window.confirm = () => true;
+  const incoming = {
+    id: "answered-request", vehicle_id: "vehicle-1", plate_number: "WP CAB-4821",
+    requester_id: "requester-id", requester_name: "Test Requester", owner_id: "owner-1",
+    status: "pending", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-14T10:00:00Z",
+  };
+  let gets = 0;
+  const toasts = [];
+  const detail = "Cannot respond to a request with status 'expired'";
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        if (path === "/vehicles/my-vehicles") return [];
+        gets += 1;
+        return gets === 1 ? [incoming] : [{ ...incoming, status: "expired" }];
+      },
+      patch: async () => { throw Object.assign(new Error(detail), { status: 400 }); },
+    },
+    showToast: (message, kind) => toasts.push({ message, kind }),
+    ...createUi(document),
+  });
+  await controller.initialize();
+  document.getElementById("requests-state").querySelector("button").click();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.ok(toasts.some((toast) => toast.kind === "error" && toast.message === detail));
+  assert.match(document.getElementById("requests-state").textContent, /expired/i);
+  assert.ok(gets >= 2);
+  window.confirm = originalConfirm;
+});
+
+test("refresh failures preserve already-loaded tables and matching counts", async () => {
+  const { document } = installDomMock("/owner-dashboard.html");
+  mountPage(document);
+  let shouldFail = false;
+  const request = {
+    id: "stable-request", vehicle_id: "vehicle-1", plate_number: "WP CAB-4821",
+    requester_id: "requester-id", requester_name: "Test Requester", owner_id: "owner-1",
+    status: "pending", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-14T10:00:00Z",
+  };
+  const controller = createOwnerDashboardController({
+    document,
+    requireAuth: async () => OWNER,
+    apiClient: {
+      get: async (path) => {
+        if (shouldFail) throw Object.assign(new Error("Unavailable"), { status: 503 });
+        return path === "/vehicles/my-vehicles"
+          ? [{ id: "vehicle-1", plate_number: "WP CAB-4821", make: "Toyota", model: "Aqua", year: 2021, reg_status: "active" }]
+          : [request];
+      },
+    },
+    ...createUi(document),
+  });
+  await controller.initialize();
+  const vehiclesTable = document.getElementById("vehicles-state").querySelector("table");
+  const requestsTable = document.getElementById("requests-state").querySelector("table");
+  shouldFail = true;
+  await controller.refresh();
+  assert.equal(document.getElementById("vehicles-state").querySelector("table"), vehiclesTable);
+  assert.equal(document.getElementById("requests-state").querySelector("table"), requestsTable);
+  assert.equal(document.getElementById("vehicle-count").textContent, "1");
+  assert.equal(document.getElementById("request-count").textContent, "1");
+  assert.equal(document.getElementById("pending-count").textContent, "1");
+  assert.match(document.getElementById("refresh-status").textContent, /Vehicles could not be refreshed/);
+  assert.match(document.getElementById("refresh-status").textContent, /Incoming requests could not be refreshed/);
 });
 
 test("owner errors distinguish session, forbidden, missing, conflict, validation, server, and network states safely", () => {

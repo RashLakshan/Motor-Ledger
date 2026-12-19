@@ -1,10 +1,19 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
-import { requireAuth, getHomeUrlForRole, isValidUuid } from "../core/authGuard.js";
-import { formatDateSL, formatDateTimeSL, formatEnum } from "../core/formatters.js";
+import { requireAuth, getHomeUrlForRole } from "../core/authGuard.js";
+import { cleanPlate, formatDateSL, formatDateTimeSL, formatEnum, isValidPlateNumber } from "../core/formatters.js";
+import {
+  CONFIRM_PLATE_MESSAGE,
+  INVALID_PLATE_MESSAGE,
+  UNKNOWN_PLATE_MESSAGE,
+  plateLookupError,
+  renderVehiclePlateSummary,
+  resolveVehicleByPlate,
+} from "./vehiclePlateLookup.js";
 import {
   applyApiValidationErrors,
   clearAlert,
   clearFormErrors,
+  createBadge,
   createEl,
   renderApiErrorState,
   renderFooter,
@@ -13,6 +22,7 @@ import {
   renderStateBox,
   setButtonLoading,
   setFieldError,
+  showConfirmDialog,
   showAlert,
   showToast,
 } from "../core/ui.js";
@@ -35,17 +45,52 @@ function toDateInputValue(value) {
   return String(value).slice(0, 10);
 }
 
+function localCalendarDate(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function dateOnly(value) {
+  return value ? String(value).slice(0, 10) : "";
+}
+
+export function inspectionDateIsExpired(validUntil, today = localCalendarDate()) {
+  const validDate = dateOnly(validUntil);
+  return Boolean(validDate && validDate < today);
+}
+
+function resultBadge(record) {
+  const result = String(record?.result || "");
+  const normalized = result.toLowerCase();
+  const tone = normalized === "pass" || normalized === "passed"
+    ? "success"
+    : normalized === "fail" || normalized === "failed"
+      ? "danger"
+      : "neutral";
+  return createBadge(formatEnum(result), tone);
+}
+
+function verifyMutationRecord(value, { expectedId = null, vehicleId = null, message }) {
+  const validObject = value && typeof value === "object" && !Array.isArray(value);
+  const hasId = validObject && value.id !== undefined && value.id !== null && String(value.id).trim() !== "";
+  const idMatches = expectedId === null || (hasId && String(value.id) === String(expectedId));
+  const vehicleMatches = vehicleId === null || (validObject && String(value.vehicle_id) === String(vehicleId));
+  if (!validObject || !hasId || !idMatches || !vehicleMatches) {
+    const error = new ApiError(message, 502);
+    error.unverifiedMutation = true;
+    throw error;
+  }
+  return value;
+}
+
 function validateInspectionFields({
-  vehicleId,
   inspectionType,
   inspectionDate,
   result,
   validUntil,
 }) {
   const errors = {};
-  if (vehicleId !== undefined && !isValidUuid(vehicleId)) {
-    errors.vehicle_id = "Enter a valid vehicle UUID.";
-  }
   if (!inspectionType || !INSPECTION_TYPES.has(inspectionType)) {
     errors.inspection_type = "Select a valid inspection type.";
   }
@@ -84,7 +129,7 @@ function assertRecordList(value) {
   return value;
 }
 
-function renderRecordsTable(container, records, { currentUserId, onEdit, onDelete }) {
+function renderRecordsTable(container, records, { currentUserId, onEdit, onDelete, caption }) {
   container.textContent = "";
   if (records.length === 0) {
     renderStateBox(container, {
@@ -98,13 +143,13 @@ function renderRecordsTable(container, records, { currentUserId, onEdit, onDelet
   const wrapper = createEl("div", "table-wrapper");
   wrapper.setAttribute("role", "region");
   wrapper.setAttribute("tabindex", "0");
-  wrapper.setAttribute("aria-label", "Vehicle inspection records");
+  wrapper.setAttribute("aria-label", caption);
 
   const table = createEl("table", "data-table");
-  table.appendChild(createEl("caption", "sr-only", "Vehicle inspection records"));
+  table.appendChild(createEl("caption", "sr-only", caption));
   const thead = createEl("thead");
   const headerRow = createEl("tr");
-  const columns = ["Inspection date", "Type", "Result", "Valid until", "Vehicle ID", "Notes", "Created", "Actions"];
+  const columns = ["Inspection date", "Type", "Result", "Valid until", "Notes", "Created", "Actions"];
   for (const label of columns) {
     const th = createEl("th", "", label);
     th.scope = "col";
@@ -118,13 +163,26 @@ function renderRecordsTable(container, records, { currentUserId, onEdit, onDelet
     const values = [
       ["Inspection date", formatDateSL(record.inspection_date)],
       ["Type", formatEnum(record.inspection_type)],
-      ["Result", formatEnum(record.result)],
-      ["Valid until", formatDateSL(record.valid_until)],
-      ["Vehicle ID", text(record.vehicle_id)],
+      ["Result", resultBadge(record)],
+    ];
+    const validUntilCell = createEl("td");
+    validUntilCell.setAttribute("data-label", "Valid until");
+    validUntilCell.appendChild(createEl("span", "", formatDateSL(record.valid_until)));
+    if (inspectionDateIsExpired(record.valid_until)) {
+      validUntilCell.appendChild(createEl("span", "text-sm text-muted", " (expired)"));
+    }
+    for (const [label, value] of values) {
+      const cell = createEl("td");
+      cell.setAttribute("data-label", label);
+      if (value instanceof Node) cell.appendChild(value);
+      else cell.textContent = value;
+      row.appendChild(cell);
+    }
+    row.appendChild(validUntilCell);
+    for (const [label, value] of [
       ["Notes", text(record.notes)],
       ["Created", record.created_at ? formatDateTimeSL(record.created_at) : "—"],
-    ];
-    for (const [label, value] of values) {
+    ]) {
       const cell = createEl("td", "", value);
       cell.setAttribute("data-label", label);
       row.appendChild(cell);
@@ -160,8 +218,8 @@ function focusableElements(container) {
   )).filter((element) => !element.closest(".hidden"));
 }
 
-export async function initInspectionDashboardPage() {
-  const user = await requireAuth(["inspection_provider"], {
+export async function initInspectionDashboardPage({ api = apiClient, auth = requireAuth, confirm = showConfirmDialog } = {}) {
+  const user = await auth(["inspection_provider"], {
     onForbidden: (error) => renderApiErrorState(q("page-state"), error, { contextLabel: "inspection dashboard" }),
     onError: (error) => renderApiErrorState(q("page-state"), error, {
       contextLabel: "inspection dashboard",
@@ -171,7 +229,7 @@ export async function initInspectionDashboardPage() {
   if (!user) return;
 
   renderNavbar(user);
-  renderFooter();
+  renderFooter(user);
   renderPageHeader(q("page-header"), {
     title: "Inspection dashboard",
     subtitle: "Create inspection records and review inspection history for vehicles.",
@@ -186,40 +244,76 @@ export async function initInspectionDashboardPage() {
   const inspectionState = q("vehicle-inspections-state");
   const modal = q("edit-inspection-modal");
   let currentVehicleLookupId = "";
+  let currentVehiclePlate = "";
+  let currentVehicleLookupRevision = 0;
+  let vehicleInspectionsLoaded = false;
+  let resolvedCreateVehicle = null;
+  let createPlateRevision = 0;
+  let createLookupInFlight = false;
   let editTrigger = null;
+  let createInFlight = false;
+  let editSaveInFlight = false;
+  let deleteInFlight = false;
 
-  async function loadVehicleInspections(vehicleId) {
+  async function loadVehicleInspections(vehicleId, requestRevision = null) {
+    if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
     currentVehicleLookupId = vehicleId;
-    renderStateBox(inspectionState, {
-      state: "loading",
-      title: "Loading inspections",
-      message: "Fetching inspection records for this vehicle…",
-    });
+    if (!vehicleInspectionsLoaded) {
+      renderStateBox(inspectionState, {
+        state: "loading",
+        title: "Loading inspections",
+        message: "Fetching inspection records for this vehicle…",
+      });
+    }
     try {
-      const records = assertRecordList(await apiClient.get("/inspections/vehicle/" + encodeURIComponent(vehicleId)));
+      const records = assertRecordList(await api.get("/inspections/vehicle/" + encodeURIComponent(vehicleId)));
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
       renderRecordsTable(inspectionState, records, {
         currentUserId: user.id,
         onEdit: openEditModal,
         onDelete: handleDelete,
+        caption: currentVehiclePlate ? `Inspection history for ${currentVehiclePlate}` : "Vehicle inspection history",
       });
+      vehicleInspectionsLoaded = true;
     } catch (error) {
-      renderApiErrorState(inspectionState, error, {
-        contextLabel: "vehicle inspection records",
-        onRetry: () => loadVehicleInspections(vehicleId),
-      });
+      if (requestRevision !== null && requestRevision !== currentVehicleLookupRevision) return;
+      if (!vehicleInspectionsLoaded) {
+        renderApiErrorState(inspectionState, error, {
+          contextLabel: "vehicle inspection records",
+          onRetry: () => loadVehicleInspections(vehicleId, requestRevision),
+        });
+      } else {
+        showToast(`Inspection history could not be refreshed. ${errorMessage(error, "Try again shortly.")}`, "error");
+      }
     }
   }
 
   async function handleDelete(record, button) {
-    if (!window.confirm("Delete this inspection record? This action cannot be undone.")) return;
+    if (deleteInFlight) return;
+    deleteInFlight = true;
     setButtonLoading(button, true, "Deleting…");
     try {
-      await apiClient.del("/inspections/" + encodeURIComponent(record.id));
-      showToast("Inspection record deleted.", "success");
+      const confirmed = await confirm({
+        title: `Delete ${formatDateSL(record.inspection_date)} ${formatEnum(record.inspection_type)} inspection?`,
+        message: "This inspection record cannot be undone once deleted.",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+      if (!confirmed) return;
+      const response = await api.del("/inspections/" + encodeURIComponent(record.id));
+      if (response !== null && response !== undefined) {
+        const error = new ApiError("The server did not confirm that the inspection record was deleted.", 502);
+        error.unverifiedMutation = true;
+        throw error;
+      }
       if (currentVehicleLookupId) await loadVehicleInspections(currentVehicleLookupId);
+      showToast("Inspection record deleted.", "success");
     } catch (error) {
+      if (error?.unverifiedMutation && currentVehicleLookupId) await loadVehicleInspections(currentVehicleLookupId);
       showToast(errorMessage(error, "Could not delete the inspection record."), "error");
+    } finally {
       setButtonLoading(button, false);
+      deleteInFlight = false;
     }
   }
 
@@ -271,6 +365,7 @@ export async function initInspectionDashboardPage() {
 
   q("edit-inspection-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (editSaveInFlight) return;
     const form = q("edit-inspection-form");
     const alert = q("edit-form-alert");
     clearAlert(alert);
@@ -292,44 +387,58 @@ export async function initInspectionDashboardPage() {
     }
 
     const button = q("edit-save-btn");
+    editSaveInFlight = true;
     setButtonLoading(button, true, "Saving…");
     try {
-      await apiClient.patch("/inspections/" + encodeURIComponent(q("edit-record-id").value), {
+      const recordId = q("edit-record-id").value;
+      const response = await api.patch("/inspections/" + encodeURIComponent(recordId), {
         inspection_type: inspectionType,
         inspection_date: inspectionDate,
         result,
         valid_until: validUntil,
         notes: notes || null,
       });
-      showToast("Inspection record updated.", "success");
+      verifyMutationRecord(response, {
+        expectedId: recordId,
+        message: "The server did not confirm that the inspection record was updated.",
+      });
       closeEditModal();
       if (currentVehicleLookupId) await loadVehicleInspections(currentVehicleLookupId);
+      showToast("Inspection record updated.", "success");
     } catch (error) {
+      if (error?.unverifiedMutation && currentVehicleLookupId) await loadVehicleInspections(currentVehicleLookupId);
       showMutationError(form, alert, error, "Could not update the inspection record.");
     } finally {
       setButtonLoading(button, false);
+      editSaveInFlight = false;
     }
   });
 
   createForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (createInFlight) return;
     const alert = q("create-form-alert");
     clearAlert(alert);
     clearFormErrors(createForm);
 
-    const vehicleId = q("vehicle-id").value.trim();
+    const plateInput = q("vehicle-plate");
+    const plate = cleanPlate(plateInput.value);
     const inspectionType = q("inspection-type").value;
     const inspectionDate = q("inspection-date").value;
     const result = q("result").value;
     const validUntil = q("valid-until").value;
     const notes = q("notes").value.trim();
     const errors = validateInspectionFields({
-      vehicleId,
       inspectionType,
       inspectionDate,
       result,
       validUntil,
     });
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(plateInput, INVALID_PLATE_MESSAGE);
+    } else if (!resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) {
+      setFieldError(plateInput, CONFIRM_PLATE_MESSAGE);
+    }
     if (Object.keys(errors).length > 0) {
       for (const [field, message] of Object.entries(errors)) {
         const control = createForm.querySelector('[name="' + field + '"]');
@@ -338,26 +447,49 @@ export async function initInspectionDashboardPage() {
       showAlert(alert, "Please correct the highlighted fields and try again.", "error");
       return;
     }
+    if (!isValidPlateNumber(plate) || !resolvedCreateVehicle || cleanPlate(resolvedCreateVehicle.plate_number) !== plate) {
+      showAlert(alert, "Please find and confirm the vehicle before creating the inspection record.", "error");
+      return;
+    }
 
     const button = q("create-submit-btn");
+    const createdVehicle = resolvedCreateVehicle;
+    createInFlight = true;
     setButtonLoading(button, true, "Creating…");
     try {
-      await apiClient.post("/inspections", {
-        vehicle_id: vehicleId,
+      const response = await api.post("/inspections", {
+        vehicle_id: createdVehicle.id,
         inspection_type: inspectionType,
         inspection_date: inspectionDate,
         result,
         valid_until: validUntil,
         notes: notes || null,
       });
-      showToast("Inspection record created.", "success");
+      verifyMutationRecord(response, {
+        vehicleId: createdVehicle.id,
+        message: "The server did not confirm that the inspection record was created.",
+      });
       createForm.reset();
-      q("lookup-vehicle-id").value = vehicleId;
-      await loadVehicleInspections(vehicleId);
+      resolvedCreateVehicle = null;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+      if (String(currentVehicleLookupId) !== String(createdVehicle.id)) vehicleInspectionsLoaded = false;
+      currentVehiclePlate = createdVehicle.plate_number;
+      q("lookup-vehicle-plate").value = createdVehicle.plate_number;
+      currentVehicleLookupRevision += 1;
+      renderVehiclePlateSummary(q("lookup-vehicle-summary"), createdVehicle);
+      await loadVehicleInspections(createdVehicle.id, currentVehicleLookupRevision);
+      showToast("Inspection record created.", "success");
     } catch (error) {
+      if (error?.unverifiedMutation) {
+        if (String(currentVehicleLookupId) !== String(createdVehicle.id)) vehicleInspectionsLoaded = false;
+        currentVehiclePlate = createdVehicle.plate_number;
+        currentVehicleLookupRevision += 1;
+        await loadVehicleInspections(createdVehicle.id, currentVehicleLookupRevision);
+      }
       showMutationError(createForm, alert, error, "Could not create the inspection record.");
     } finally {
       setButtonLoading(button, false);
+      createInFlight = false;
     }
   });
 
@@ -372,21 +504,116 @@ export async function initInspectionDashboardPage() {
     }
   });
 
+  async function findCreateVehicle() {
+    if (createLookupInFlight) return;
+    const input = q("vehicle-plate");
+    const alert = q("create-form-alert");
+    const plate = cleanPlate(input.value);
+    const revision = createPlateRevision;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    clearAlert(alert);
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(input, INVALID_PLATE_MESSAGE);
+      return;
+    }
+    setFieldError(input, "");
+    createLookupInFlight = true;
+    setButtonLoading(q("find-vehicle-btn"), true, "Finding…");
+    try {
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      resolvedCreateVehicle = vehicle;
+      renderVehiclePlateSummary(q("resolved-vehicle-summary"), vehicle);
+    } catch (error) {
+      if (revision !== createPlateRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+      else if (kind === "invalid") setFieldError(input, "Check the registration plate and try again.");
+      else showAlert(alert, errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."), "error");
+    } finally {
+      createLookupInFlight = false;
+      setButtonLoading(q("find-vehicle-btn"), false);
+    }
+  }
+
+  q("find-vehicle-btn")?.addEventListener("click", () => findCreateVehicle());
+  q("vehicle-plate")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      return findCreateVehicle();
+    }
+  });
+  q("vehicle-plate")?.addEventListener("input", () => {
+    createPlateRevision += 1;
+    resolvedCreateVehicle = null;
+    renderVehiclePlateSummary(q("resolved-vehicle-summary"));
+    setFieldError(q("vehicle-plate"), "");
+    clearAlert(q("create-form-alert"));
+  });
+
   lookupForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearFormErrors(lookupForm);
-    const vehicleId = q("lookup-vehicle-id").value.trim();
-    if (!isValidUuid(vehicleId)) {
-      setFieldError(q("lookup-vehicle-id"), "Enter a valid vehicle UUID.");
+    const input = q("lookup-vehicle-plate");
+    const plate = cleanPlate(input.value);
+    currentVehicleLookupRevision += 1;
+    const revision = currentVehicleLookupRevision;
+    currentVehicleLookupId = "";
+    currentVehiclePlate = "";
+    vehicleInspectionsLoaded = false;
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    if (!isValidPlateNumber(plate)) {
+      setFieldError(input, INVALID_PLATE_MESSAGE);
       return;
     }
+    setFieldError(input, "");
     const button = q("lookup-submit-btn");
     setButtonLoading(button, true, "Loading…");
     try {
-      await loadVehicleInspections(vehicleId);
+      const { vehicle } = await resolveVehicleByPlate(api, plate);
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      currentVehiclePlate = vehicle.plate_number;
+      renderVehiclePlateSummary(q("lookup-vehicle-summary"), vehicle);
+      await loadVehicleInspections(vehicle.id, revision);
+    } catch (error) {
+      if (revision !== currentVehicleLookupRevision || cleanPlate(input.value) !== plate) return;
+      const kind = plateLookupError(error);
+      if (kind === "not-found") {
+        setFieldError(input, UNKNOWN_PLATE_MESSAGE);
+        renderStateBox(inspectionState, {
+          state: "not-found",
+          title: "No matching vehicle found",
+          message: "No inspection history is available for this registration plate.",
+        });
+      } else if (kind === "invalid") {
+        setFieldError(input, "Check the registration plate and try again.");
+      } else {
+        renderStateBox(inspectionState, {
+          state: "network-error",
+          title: "Could not look up this vehicle",
+          message: errorMessage(error, "Vehicle lookup is temporarily unavailable. Please try again."),
+          actionLabel: "Try again",
+          onAction: () => lookupForm.requestSubmit(),
+        });
+      }
     } finally {
       setButtonLoading(button, false);
     }
+  });
+
+  q("lookup-vehicle-plate")?.addEventListener("input", () => {
+    currentVehicleLookupRevision += 1;
+    currentVehicleLookupId = "";
+    currentVehiclePlate = "";
+    vehicleInspectionsLoaded = false;
+    renderVehiclePlateSummary(q("lookup-vehicle-summary"));
+    setFieldError(q("lookup-vehicle-plate"), "");
+    renderStateBox(inspectionState, {
+      state: "empty",
+      title: "Enter a registration plate",
+      message: "Load inspection history for a vehicle you are authorized to review.",
+    });
   });
 
   for (const input of createForm?.querySelectorAll("input, select, textarea") || []) {
@@ -411,17 +638,18 @@ export async function initInspectionDashboardPage() {
 
   createForm?.classList.remove("hidden");
   lookupForm?.classList.remove("hidden");
+  if (q("find-vehicle-btn")) q("find-vehicle-btn").disabled = false;
   if (q("create-submit-btn")) q("create-submit-btn").disabled = false;
   if (q("lookup-submit-btn")) q("lookup-submit-btn").disabled = false;
   if (q("refresh-vehicle-inspections")) q("refresh-vehicle-inspections").disabled = false;
 
   renderStateBox(inspectionState, {
     state: "empty",
-    title: "Enter a vehicle ID",
+    title: "Enter a registration plate",
     message: "Load inspection history for a vehicle you are authorized to review.",
   });
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initInspectionDashboardPage();
 }

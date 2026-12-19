@@ -1,5 +1,5 @@
 ﻿import { apiClient, ApiError } from "../core/apiClient.js";
-import { requireAuth, getHomeUrlForRole, getRequestedReturnPath } from "../core/authGuard.js";
+import { requireAuth, getHomeUrlForRole, getRequestedReturnPath, isValidUuid } from "../core/authGuard.js";
 import {
   cleanPlate,
   formatDateTimeSL,
@@ -10,7 +10,6 @@ import {
   formatVehicleType,
   getEffectiveAccessStatus,
   isValidPlateNumber,
-  isValidUuid,
 } from "../core/formatters.js";
 import {
   createEl,
@@ -147,13 +146,18 @@ function getErrorState(err, fallbackTitle) {
   return { state: "network-error", title: fallbackTitle || "Something went wrong", message: err?.message || "Please try again." };
 }
 
-async function loadPublicVehicle(context) {
+function maskNic(value) {
+  const nic = String(value ?? "");
+  return nic.length <= 4 ? "****" : `${nic.slice(0, 2)}${"*".repeat(nic.length - 4)}${nic.slice(-2)}`;
+}
+
+async function loadPublicVehicle(context, api) {
   // Prefer lookup by plate (public, no auth). Fallback to GET /vehicles/{id} if logged in.
   if (context.plate) {
-    return await apiClient.get("/vehicles/lookup", { auth: false, params: { plate_number: context.plate } });
+    return await api.get("/vehicles/lookup", { auth: false, params: { plate_number: context.plate } });
   }
   if (context.id) {
-    return await apiClient.get(`/vehicles/${context.id}`);
+    return await api.get(`/vehicles/${context.id}`);
   }
   throw new ApiError("Missing vehicle identifier", 400);
 }
@@ -176,15 +180,14 @@ function findRelevantRequest(requests, vehicleId) {
   return matches[0] || null;
 }
 
-function renderAccessState(container, actions, { user, vehicle, request, onRequest }) {
+function renderAccessState(container, actions, { user, request, isCurrentOwner, onRequest }) {
   container.textContent = "";
   actions.textContent = "";
   const role = user?.role;
-  const isOwner = role === "vehicle_owner";
   const canRequest = REQUESTER_ROLES.has(role);
 
-  if (role === "dmt_admin" || role === "police_officer") {
-    renderStateBox(container, { state: "success", title: "Privileged access", message: "Your role can view vehicle history without an owner access request." });
+  if (isCurrentOwner) {
+    renderStateBox(container, { state: "success", title: "You own this vehicle", message: "You can view all history sections for this vehicle." });
     return;
   }
 
@@ -231,13 +234,22 @@ function renderAccessState(container, actions, { user, vehicle, request, onReque
     }
   }
 
-  if (isOwner) {
-    renderStateBox(container, { state: "info", title: "Owner account", message: "If you are the current owner of this vehicle, history sections below will load. Owners do not need to request access to their own vehicle." });
-    return;
-  }
-
   if (!canRequest) {
-    renderStateBox(container, { state: "info", title: "Request not available for this role", message: "History access requests are available to public users and vehicle owners. Your role may have direct access depending on permissions." });
+    const directSections = {
+      dmt_admin: "Ownership history",
+      police_officer: "Ownership history and accident records",
+      insurance_provider: "Insurance records",
+      service_provider: "Service records",
+      inspection_provider: "Inspection records",
+    };
+    const sections = directSections[role];
+    renderStateBox(container, {
+      state: "info",
+      title: sections ? "Direct section access" : "History access unavailable",
+      message: sections
+        ? `Your role can directly view ${sections.toLowerCase()}. Other sections require current ownership or an approved access request.`
+        : "Your role cannot submit history access requests or directly view these sections.",
+    });
     return;
   }
 
@@ -267,16 +279,16 @@ async function loadHistorySection({ container, title, loader, columns, mapRow, e
   }
 }
 
-export async function initVehicleDetailsPage() {
+export async function initVehicleDetailsPage({ api = apiClient, auth = requireAuth } = {}) {
   initializeHistoryTabs();
-  const user = await requireAuth([], {
+  const user = await auth([], {
     onForbidden: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "vehicle details" }),
     onError: (err) => renderApiErrorState(q("page-state"), err, { contextLabel: "vehicle details", onRetry: () => window.location.reload() }),
   });
   if (!user) return;
 
   renderNavbar(user);
-  renderFooter();
+  renderFooter(user);
 
   const context = readContext();
   const header = q("page-header");
@@ -297,9 +309,60 @@ export async function initVehicleDetailsPage() {
   renderStateBox(q("vehicle-summary"), { state: "loading", title: "Loading vehicle", message: "Fetching vehicle summary..." });
   let vehicle;
   try {
-    vehicle = await loadPublicVehicle(context);
+    vehicle = await loadPublicVehicle(context, api);
   } catch (err) {
-    renderApiErrorState(q("vehicle-summary"), err, { contextLabel: "vehicle" });
+    const status = Number(err?.status || 0);
+    if (!context.plate && context.id && status === 403) {
+      renderStateBox(q("vehicle-summary"), {
+        state: "permission-denied",
+        title: "Vehicle summary unavailable",
+        message: "This link cannot show the vehicle summary for your account. Open the vehicle by its registration plate from public search.",
+        actionLabel: "Go to search",
+        actionHref: "index.html",
+      });
+    } else if (status === 404) {
+      renderStateBox(q("vehicle-summary"), {
+        state: "not-found",
+        title: "Vehicle not found",
+        message: "The requested vehicle could not be found.",
+        actionLabel: "Go to search",
+        actionHref: "index.html",
+      });
+    } else if (status === 0 || status >= 500) {
+      renderStateBox(q("vehicle-summary"), {
+        state: "network-error",
+        title: "Could not load vehicle summary",
+        message: "The vehicle summary could not be loaded. Please try again.",
+        actionLabel: "Try again",
+        onAction: () => initVehicleDetailsPage({ api, auth }),
+      });
+    } else {
+      renderApiErrorState(q("vehicle-summary"), err, { contextLabel: "vehicle" });
+    }
+    return;
+  }
+
+  if (
+    context.id && context.plate &&
+    String(vehicle?.id || "").trim().toLowerCase() !== context.id.toLowerCase()
+  ) {
+    renderStateBox(q("vehicle-summary"), {
+      state: "validation",
+      title: "Vehicle link does not match",
+      message: "This link does not match the vehicle plate. Search again to open the correct vehicle.",
+      actionLabel: "Go to search",
+      actionHref: "index.html",
+    });
+    return;
+  }
+  if (context.plate && cleanPlate(vehicle?.plate_number) !== context.plate) {
+    renderStateBox(q("vehicle-summary"), {
+      state: "network-error",
+      title: "Could not load vehicle summary",
+      message: "The returned vehicle did not match the requested plate. Please try again.",
+      actionLabel: "Try again",
+      onAction: () => initVehicleDetailsPage({ api, auth }),
+    });
     return;
   }
 
@@ -313,139 +376,199 @@ export async function initVehicleDetailsPage() {
 
   renderSummary(q("vehicle-summary"), vehicle);
 
+  let accessRevision = 0;
+  let requestInFlight = false;
+
   async function refreshAccess() {
+    const revision = ++accessRevision;
     const container = q("access-state");
     const actions = q("access-actions");
     renderStateBox(container, { state: "loading", title: "Checking access", message: "Checking your access request status..." });
     let myRequest = null;
+    let isCurrentOwner = false;
     try {
+      if (user.role === "vehicle_owner") {
+        const vehicles = await api.get("/vehicles/my-vehicles");
+        isCurrentOwner = (Array.isArray(vehicles) ? vehicles : []).some((ownedVehicle) => String(ownedVehicle?.id) === String(vehicleId));
+      }
       if (REQUESTER_ROLES.has(user.role)) {
-        const mine = await apiClient.get("/access-requests/my-requests");
+        const mine = await api.get("/access-requests/my-requests");
         myRequest = findRelevantRequest(mine, vehicleId);
       }
     } catch (err) {
-      // Non-fatal: still allow request attempt; show message.
-      console.warn("Could not load my requests", err);
+      const state = getErrorState(err, "Could not verify history access");
+      if (revision === accessRevision) {
+        renderStateBox(container, {
+          ...state,
+          actionLabel: "Try again",
+          onAction: () => refreshAndLoadHistory(),
+        });
+        actions.textContent = "";
+      }
+      return { ok: false, isCurrentOwner: false, myRequest: null, hasApprovedAccess: false, revision };
     }
 
     const onRequest = async (btn) => {
+      if (requestInFlight) return;
+      requestInFlight = true;
       setButtonLoading(btn, true, "Requesting...");
       try {
-        await apiClient.post("/access-requests", { vehicle_id: vehicleId });
+        const response = await api.post("/access-requests", { vehicle_id: vehicleId });
+        if (
+          !response || typeof response !== "object" || Array.isArray(response) ||
+          String(response.vehicle_id || "") !== String(vehicleId) || response.status !== "pending"
+        ) {
+          throw new Error("The access request response could not be verified. Please check the current access status.");
+        }
         showToast("Access request submitted. The owner will need to approve it.", "success");
-        await refreshAccess();
-        await loadAllHistory();
+        await refreshAndLoadHistory();
       } catch (err) {
         const s = getErrorState(err, "Could not submit request");
         showToast(s.message, "error");
-        await refreshAccess();
+        await refreshAndLoadHistory();
       } finally {
+        requestInFlight = false;
         setButtonLoading(btn, false);
       }
     };
 
-    renderAccessState(container, actions, { user, vehicle, request: myRequest, onRequest });
-    return myRequest;
+    const hasApprovedAccess = Boolean(myRequest && getEffectiveAccessStatus(myRequest.status, myRequest.expires_at) === "approved");
+    if (revision === accessRevision) {
+      renderAccessState(container, actions, { user, request: myRequest, isCurrentOwner, onRequest });
+    }
+    return { ok: true, isCurrentOwner, myRequest, hasApprovedAccess, revision };
   }
 
-  async function loadAllHistory() {
+  async function loadAllHistory(access) {
     const vid = vehicleId;
-    loadHistorySection({
-      container: q("ownership-state"),
-      title: "Ownership history",
-      loader: () => apiClient.get(`/vehicles/${vid}/ownership-history`),
-      columns: [
-        { key: "owner_nic", label: "Owner NIC" },
-        { key: "start_date", label: "Start date" },
-        { key: "end_date", label: "End date" },
-      ],
-      mapRow: (r) => ({
-        owner_nic: r.owner_nic,
-        start_date: formatDateSL(r.start_date),
-        end_date: r.end_date ? formatDateSL(r.end_date) : "Current",
-      }),
-      emptyMessage: "No ownership history records were found.",
-    });
+    const canViewAll = access.isCurrentOwner || access.hasApprovedAccess;
+    const canView = {
+      ownership: canViewAll || user.role === "dmt_admin" || user.role === "police_officer",
+      accidents: canViewAll || user.role === "police_officer",
+      insurance: canViewAll || user.role === "insurance_provider",
+      services: canViewAll || user.role === "service_provider",
+      inspections: canViewAll || user.role === "inspection_provider",
+    };
+    const sections = [
+      {
+        key: "ownership",
+        container: q("ownership-state"),
+        title: "Ownership history",
+        loader: () => api.get(`/vehicles/${vid}/ownership-history`),
+        columns: [
+          { key: "owner_nic", label: "Owner NIC" },
+          { key: "start_date", label: "Start date" },
+          { key: "end_date", label: "End date" },
+        ],
+        mapRow: (r) => ({
+          owner_nic: access.isCurrentOwner || user.role === "dmt_admin" ? r.owner_nic : maskNic(r.owner_nic),
+          start_date: formatDateSL(r.start_date),
+          end_date: r.end_date ? formatDateSL(r.end_date) : "Current",
+        }),
+        emptyMessage: "No ownership history records were found.",
+      },
 
-    loadHistorySection({
-      container: q("accidents-state"),
-      title: "Accident records",
-      loader: () => apiClient.get(`/accidents/vehicle/${vid}`),
-      columns: [
-        { key: "incident_date", label: "Incident date" },
-        { key: "location", label: "Location" },
-        { key: "severity", label: "Severity" },
-        { key: "description", label: "Description" },
-      ],
-      mapRow: (r) => ({
-        incident_date: formatDateSL(r.incident_date),
-        location: r.location,
-        severity: formatEnum(r.severity),
-        description: r.description,
-      }),
-      emptyMessage: "No accident records were found for this vehicle.",
-    });
+      {
+        key: "accidents",
+        container: q("accidents-state"),
+        title: "Accident records",
+        loader: () => api.get(`/accidents/vehicle/${vid}`),
+        columns: [
+          { key: "incident_date", label: "Incident date" },
+          { key: "location", label: "Location" },
+          { key: "severity", label: "Severity" },
+          { key: "description", label: "Description" },
+        ],
+        mapRow: (r) => ({
+          incident_date: formatDateSL(r.incident_date),
+          location: r.location,
+          severity: formatEnum(r.severity),
+          description: r.description,
+        }),
+        emptyMessage: "No accident records were found for this vehicle.",
+      },
 
-    loadHistorySection({
-      container: q("insurance-state"),
-      title: "Insurance records",
-      loader: () => apiClient.get(`/insurances/vehicle/${vid}`),
-      columns: [
-        { key: "policy_no", label: "Policy no" },
-        { key: "coverage_type", label: "Coverage" },
-        { key: "valid_from", label: "Valid from" },
-        { key: "valid_to", label: "Valid to" },
-      ],
-      mapRow: (r) => ({
-        policy_no: r.policy_no,
-        coverage_type: formatEnum(r.coverage_type),
-        valid_from: formatDateSL(r.valid_from),
-        valid_to: formatDateSL(r.valid_to),
-      }),
-      emptyMessage: "No insurance records were found for this vehicle.",
-    });
+      {
+        key: "insurance",
+        container: q("insurance-state"),
+        title: "Insurance records",
+        loader: () => api.get(`/insurances/vehicle/${vid}`),
+        columns: [
+          { key: "policy_no", label: "Policy no" },
+          { key: "coverage_type", label: "Coverage" },
+          { key: "valid_from", label: "Valid from" },
+          { key: "valid_to", label: "Valid to" },
+        ],
+        mapRow: (r) => ({
+          policy_no: r.policy_no,
+          coverage_type: formatEnum(r.coverage_type),
+          valid_from: formatDateSL(r.valid_from),
+          valid_to: formatDateSL(r.valid_to),
+        }),
+        emptyMessage: "No insurance records were found for this vehicle.",
+      },
 
-    loadHistorySection({
-      container: q("services-state"),
-      title: "Service records",
-      loader: () => apiClient.get(`/service-records/vehicle/${vid}`),
-      columns: [
-        { key: "service_date", label: "Service date" },
-        { key: "mileage", label: "Mileage" },
-        { key: "description", label: "Description" },
-      ],
-      mapRow: (r) => ({
-        service_date: formatDateSL(r.service_date),
-        mileage: r.mileage ?? "—",
-        description: r.description,
-      }),
-      emptyMessage: "No service records were found for this vehicle.",
-    });
+      {
+        key: "services",
+        container: q("services-state"),
+        title: "Service records",
+        loader: () => api.get(`/service-records/vehicle/${vid}`),
+        columns: [
+          { key: "service_date", label: "Service date" },
+          { key: "mileage", label: "Mileage" },
+          { key: "description", label: "Description" },
+        ],
+        mapRow: (r) => ({
+          service_date: formatDateSL(r.service_date),
+          mileage: r.mileage ?? "—",
+          description: r.description,
+        }),
+        emptyMessage: "No service records were found for this vehicle.",
+      },
 
-    loadHistorySection({
-      container: q("inspections-state"),
-      title: "Inspection records",
-      loader: () => apiClient.get(`/inspections/vehicle/${vid}`),
-      columns: [
-        { key: "inspection_date", label: "Inspection date" },
-        { key: "inspection_type", label: "Type" },
-        { key: "result", label: "Result" },
-        { key: "valid_until", label: "Valid until" },
-      ],
-      mapRow: (r) => ({
-        inspection_date: formatDateSL(r.inspection_date),
-        inspection_type: formatEnum(r.inspection_type),
-        result: createStatusBadge(r.result),
-        valid_until: formatDateSL(r.valid_until),
-      }),
-      emptyMessage: "No inspection records were found for this vehicle.",
-    });
+      {
+        key: "inspections",
+        container: q("inspections-state"),
+        title: "Inspection records",
+        loader: () => api.get(`/inspections/vehicle/${vid}`),
+        columns: [
+          { key: "inspection_date", label: "Inspection date" },
+          { key: "inspection_type", label: "Type" },
+          { key: "result", label: "Result" },
+          { key: "valid_until", label: "Valid until" },
+        ],
+        mapRow: (r) => ({
+          inspection_date: formatDateSL(r.inspection_date),
+          inspection_type: formatEnum(r.inspection_type),
+          result: createStatusBadge(r.result),
+          valid_until: formatDateSL(r.valid_until),
+        }),
+        emptyMessage: "No inspection records were found for this vehicle.",
+      },
+    ];
+
+    await Promise.all(sections.map((section) => {
+      if (canView[section.key]) return loadHistorySection(section);
+      renderStateBox(section.container, {
+        state: "permission-denied",
+        title: "History unavailable",
+        message: access.ok
+          ? "This section requires current ownership, an approved request, or direct role permission."
+          : "History access could not be verified. Retry the access check above.",
+      });
+      return Promise.resolve();
+    }));
   }
 
-  await refreshAccess();
-  await loadAllHistory();
+  async function refreshAndLoadHistory() {
+    const access = await refreshAccess();
+    if (access.revision !== accessRevision) return;
+    await loadAllHistory(access);
+  }
+
+  await refreshAndLoadHistory();
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initVehicleDetailsPage();
 }

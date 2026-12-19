@@ -104,6 +104,7 @@ export async function initProfilePage() {
   contentWrap?.classList.remove("hidden");
 
   renderNavbar(user);
+  renderFooter(user);
   renderPageHeader(headerRoot, {
     title: "Account profile",
     subtitle: "Review your verified registry identity and manage your contact details.",
@@ -220,6 +221,6 @@ export async function initProfilePage() {
   });
 }
 
-if (typeof window !== "undefined" && !window.__MOTER_LEDGER_TEST__) {
+if (typeof window !== "undefined" && !window.__MOTOR_LEDGER_TEST__) {
   initProfilePage();
 }

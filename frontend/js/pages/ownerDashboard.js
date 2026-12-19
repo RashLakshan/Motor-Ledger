@@ -198,15 +198,8 @@ function requestRows(requests, vehicles, now = new Date(), onRespond = null) {
     }
 
     return {
-      plate: vehicle?.plate_number || "Vehicle plate unavailable",
-      requester: (() => {
-        const wrap = createEl("div", "requester-summary");
-        wrap.appendChild(createEl("span", "requester-name", request.requester_name || "Requester name unavailable"));
-        if (request.requester_id) {
-          wrap.appendChild(createEl("span", "text-xs text-muted", `Requester ID: ${request.requester_id}`));
-        }
-        return wrap;
-      })(),
+      plate: request.plate_number || vehicle?.plate_number || "Vehicle plate unavailable",
+      requester: createEl("span", "requester-name", request.requester_name || "Requester name unavailable"),
       created: formatDateTimeSL(request.created_at),
       status: createStatusBadge(status),
       expiry: `${expiryType}: ${expiryDetail}`,
@@ -225,6 +218,8 @@ export function createOwnerDashboardController(deps = {}) {
     renderNavbar: deps.renderNavbar || renderNavbar,
     renderPageHeader: deps.renderPageHeader || renderPageHeader,
     renderStateBox: deps.renderStateBox || renderStateBox,
+    setButtonLoading: deps.setButtonLoading || setButtonLoading,
+    showToast: deps.showToast || showToast,
   };
   const doc = deps.document || document;
   let refreshInFlight = false;
@@ -233,6 +228,9 @@ export function createOwnerDashboardController(deps = {}) {
   let vehiclesLoaded = false;
   let requestsLoaded = false;
   let ownerAuthorized = false;
+  let refreshQueued = false;
+  const decisionsInFlight = new Set();
+  const decisionUpdates = new Map();
 
   const el = (id) => doc.getElementById(id);
   const setCount = (id, value) => {
@@ -271,20 +269,42 @@ export function createOwnerDashboardController(deps = {}) {
   }
 
   async function handleRequestDecision(request, decision, clickedBtn, otherBtn) {
+    const requestId = String(request.id);
+    if (decisionsInFlight.has(requestId)) return;
     const label = decision === "approve" ? "approve" : "reject";
     const ok = window.confirm(`Are you sure you want to ${label} this access request?${decision === "approve" ? " Approval grants 24-hour history access." : ""}`);
     if (!ok) return;
-    setButtonLoading(clickedBtn, true, label === "approve" ? "Approving..." : "Rejecting...");
+    decisionsInFlight.add(requestId);
+    ui.setButtonLoading(clickedBtn, true, label === "approve" ? "Approving..." : "Rejecting...");
     if (otherBtn) otherBtn.disabled = true;
+    let refreshAfterDecision = false;
     try {
-      await client.patch(`/access-requests/${request.id}`, { decision });
-      showToast(decision === "approve" ? "Access request approved (24-hour access granted)." : "Access request rejected.", "success");
-      await refresh();
-    } catch (error) {
-      const content = errorPresentation(error);
-      showToast(content.message || "Could not update the request.", "error");
-      setButtonLoading(clickedBtn, false);
+      const updated = await client.patch(`/access-requests/${request.id}`, { decision });
+      const expectedStatus = decision === "approve" ? "approved" : "rejected";
+      if (!updated || typeof updated !== "object" || String(updated.id) !== requestId || updated.status !== expectedStatus) {
+        refreshAfterDecision = true;
+        throw new Error("The server response did not confirm this request decision. The request will be refreshed.");
+      }
+      decisionUpdates.set(requestId, updated);
+      requests = requests.map((item) => String(item.id) === requestId ? { ...item, ...updated } : item);
+      ui.setButtonLoading(clickedBtn, false);
       if (otherBtn) otherBtn.disabled = false;
+      renderRequests();
+      ui.showToast(decision === "approve" ? "Access request approved (24-hour access granted)." : "Access request rejected.", "success");
+      refreshAfterDecision = true;
+    } catch (error) {
+      const alreadyAnswered = Number(error?.status) === 400 && /cannot respond to a request with status/i.test(String(error?.message || ""));
+      const message = alreadyAnswered ? error.message : errorPresentation(error).message;
+      ui.showToast(message || "Could not update the request.", "error");
+      ui.setButtonLoading(clickedBtn, false);
+      if (otherBtn) otherBtn.disabled = false;
+      if (alreadyAnswered) refreshAfterDecision = true;
+    } finally {
+      decisionsInFlight.delete(requestId);
+    }
+    if (refreshAfterDecision) {
+      // A refresh already in flight may contain pre-decision data; queue a fresh read.
+      void refresh({ queueIfBusy: true });
     }
   }
 
@@ -319,24 +339,37 @@ export function createOwnerDashboardController(deps = {}) {
     setCount("pending-count", requests.filter((request) => effectiveRequestStatus(request, now) === "pending").length);
   }
 
-  async function loadSection(path, target, onSuccess, label) {
-    ui.renderStateBox(target, {
-      state: "loading",
-      title: `Loading ${label}`,
-      message: "Please wait while the latest information is checked.",
-    });
+  async function loadSection(path, target, onSuccess, label, isLoaded) {
+    const wasLoaded = isLoaded();
+    if (!wasLoaded) {
+      ui.renderStateBox(target, {
+        state: "loading",
+        title: `Loading ${label}`,
+        message: "Please wait while the latest information is checked.",
+      });
+    }
     try {
-      const data = validArrayOrThrow(await client.get(path), label);
+      let data = validArrayOrThrow(await client.get(path), label);
+      if (label === "incoming requests") {
+        data = data.map((request) => {
+          const update = decisionUpdates.get(String(request.id));
+          return update ? { ...request, ...update } : request;
+        });
+      }
       onSuccess(data);
-      return { ok: true };
+      return { ok: true, wasLoaded };
     } catch (error) {
-      renderError(target, error, () => refresh());
-      return { ok: false, error };
+      if (!wasLoaded) renderError(target, error, () => refresh());
+      return { ok: false, error, wasLoaded };
     }
   }
 
-  async function refresh() {
-    if (!ownerAuthorized || refreshInFlight) return;
+  async function refresh({ background = false, queueIfBusy = false } = {}) {
+    if (!ownerAuthorized || (background && decisionsInFlight.size > 0)) return;
+    if (refreshInFlight) {
+      if (queueIfBusy) refreshQueued = true;
+      return;
+    }
     refreshInFlight = true;
     const refreshStatus = el("refresh-status");
     if (refreshStatus) refreshStatus.textContent = "Refreshing owner information…";
@@ -346,22 +379,31 @@ export function createOwnerDashboardController(deps = {}) {
         vehiclesLoaded = true;
         renderVehicles();
         if (requestsLoaded) renderRequests();
-      }, "vehicles");
+      }, "vehicles", () => vehiclesLoaded);
       const requestTask = loadSection("/access-requests/incoming", el("requests-state"), (data) => {
         requests = data;
         requestsLoaded = true;
         renderRequests();
-      }, "incoming requests");
+      }, "incoming requests", () => requestsLoaded);
       const [vehicleResult, requestResult] = await Promise.all([vehicleTask, requestTask]);
       const errorRoot = el("access-state");
       if (errorRoot) errorRoot.textContent = "";
       if (refreshStatus) {
-        refreshStatus.textContent = vehicleResult.ok && requestResult.ok
-          ? `Information refreshed ${formatDateTimeSL(new Date().toISOString())} Sri Lanka time.`
-          : "Some information could not be refreshed. Review the message in the affected section.";
+        if (vehicleResult.ok && requestResult.ok) {
+          refreshStatus.textContent = `Information refreshed ${formatDateTimeSL(new Date().toISOString())} Sri Lanka time.`;
+        } else {
+          const failures = [];
+          if (!vehicleResult.ok) failures.push(vehicleResult.wasLoaded ? "Vehicles could not be refreshed." : "Vehicles could not be loaded.");
+          if (!requestResult.ok) failures.push(requestResult.wasLoaded ? "Incoming requests could not be refreshed." : "Incoming requests could not be loaded.");
+          refreshStatus.textContent = `${failures.join(" ")} Review the affected section and try again.`;
+        }
       }
     } finally {
       refreshInFlight = false;
+      if (refreshQueued) {
+        refreshQueued = false;
+        void refresh();
+      }
     }
   }
 
@@ -381,7 +423,7 @@ export function createOwnerDashboardController(deps = {}) {
       }
       ownerAuthorized = true;
       ui.renderNavbar(user);
-      ui.renderFooter();
+      ui.renderFooter(user);
       ui.renderPageHeader(header, {
         title: "Owner dashboard",
         subtitle: user.full_name ? `Welcome, ${user.full_name}. Review your linked vehicles and incoming history requests.` : "Review your linked vehicles and incoming history requests.",
@@ -401,11 +443,11 @@ if (typeof document !== "undefined" && document.getElementById("page-header")) {
   const controller = createOwnerDashboardController();
   controller.initialize();
 
-  window.addEventListener("focus", controller.refresh);
+  window.addEventListener("focus", () => controller.refresh({ background: true }));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") controller.refresh();
+    if (document.visibilityState === "visible") controller.refresh({ background: true });
   });
   window.setInterval(() => {
-    if (document.visibilityState === "visible") controller.refresh();
+    if (document.visibilityState === "visible") controller.refresh({ background: true });
   }, REFRESH_INTERVAL_MS);
 }
