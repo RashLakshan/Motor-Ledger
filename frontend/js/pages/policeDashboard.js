@@ -286,8 +286,9 @@ function renderVehicleDetails(vehicle) {
   setTextById("vehicle-plate-subtitle", vehicle.plate_number || "—");
   if (dom.vehicleRegStatusBadge) {
     dom.vehicleRegStatusBadge.textContent = "";
-    if (vehicle.registration_status) {
-      dom.vehicleRegStatusBadge.appendChild(createStatusBadge(vehicle.registration_status));
+    const status = vehicle.reg_status || vehicle.registration_status;
+    if (status) {
+      dom.vehicleRegStatusBadge.appendChild(createStatusBadge(status));
     }
   }
 
@@ -297,13 +298,11 @@ function renderVehicleDetails(vehicle) {
   setTextById("detail-type", vehicle.vehicle_type ? formatEnum(vehicle.vehicle_type) : "—");
   setTextById("detail-color", vehicle.color);
   setTextById("detail-fuel", vehicle.fuel_type ? formatEnum(vehicle.fuel_type) : "—");
-  setTextById("detail-vin", vehicle.vin);
-  setTextById("detail-engine", vehicle.engine_number);
+  setTextById("detail-vin", vehicle.vin_chassis || vehicle.vin);
+  setTextById("detail-engine", vehicle.engine_no || vehicle.engine_number);
 
-  const ownerName = vehicle.current_owner?.full_name || vehicle.owner_name || vehicle.current_owner?.owner_nic || vehicle.owner_nic;
-  const ownerContact = vehicle.current_owner?.phone || vehicle.owner_phone || vehicle.current_owner?.email;
-  setTextById("detail-owner-name", ownerName);
-  setTextById("detail-owner-contact", ownerContact);
+  setTextById("detail-owner-name", "See Ownership History tab");
+  setTextById("detail-owner-contact", "—");
 }
 
 async function loadHistoryTab(tabKey, endpoint, headers, mapRow, caption, requestToken) {
@@ -332,6 +331,16 @@ async function loadHistoryTab(tabKey, endpoint, headers, mapRow, caption, reques
 }
 
 async function loadAllHistoryTabs(vehicleId, requestToken) {
+  ["insurance", "service", "inspection"].forEach((restrictedTab) => {
+    const listEl = document.getElementById(`${restrictedTab}-list`);
+    if (listEl) listEl.textContent = "";
+    setSectionState(
+      restrictedTab,
+      "error",
+      "Restricted: Police officers do not have access to this module's records."
+    );
+  });
+
   await Promise.all([
     loadHistoryTab(
       "ownership",
@@ -343,44 +352,6 @@ async function loadAllHistoryTabs(vehicleId, requestToken) {
         r.end_date ? formatDateSL(r.end_date) : "Current",
       ],
       "Ownership history",
-      requestToken
-    ),
-    loadHistoryTab(
-      "insurance",
-      `/insurances/vehicle/${vehicleId}`,
-      ["Policy No", "Coverage", "Valid From", "Valid To"],
-      (r) => [
-        r.policy_no,
-        r.coverage_type ? formatEnum(r.coverage_type) : "—",
-        formatDateSL(r.valid_from),
-        formatDateSL(r.valid_to),
-      ],
-      "Insurance history",
-      requestToken
-    ),
-    loadHistoryTab(
-      "service",
-      `/service-records/vehicle/${vehicleId}`,
-      ["Service Date", "Mileage (km)", "Description"],
-      (r) => [
-        formatDateSL(r.service_date),
-        r.mileage ?? "—",
-        r.description,
-      ],
-      "Service history",
-      requestToken
-    ),
-    loadHistoryTab(
-      "inspection",
-      `/inspections/vehicle/${vehicleId}`,
-      ["Inspection Date", "Type", "Result", "Valid Until"],
-      (r) => [
-        formatDateSL(r.inspection_date),
-        r.inspection_type ? formatEnum(r.inspection_type) : "—",
-        r.result ? createStatusBadge(r.result) : "—",
-        formatDateSL(r.valid_until),
-      ],
-      "Inspection history",
       requestToken
     ),
     loadHistoryTab(
@@ -400,7 +371,7 @@ async function loadAllHistoryTabs(vehicleId, requestToken) {
 }
 
 /**
- * Loads full vehicle details (GET /vehicles/{id}) and all 5 history tabs.
+ * Renders vehicle details from the lookup response and loads accessible history tabs.
  * @param {string} vehicleId
  */
 async function onVehicleFound(vehicleId) {
@@ -408,28 +379,16 @@ async function onVehicleFound(vehicleId) {
 
   if (dom.vehicleDetailsSection) dom.vehicleDetailsSection.classList.remove("hidden");
   if (dom.vehicleHistorySection) dom.vehicleHistorySection.classList.remove("hidden");
+  if (dom.accidentFormSection) dom.accidentFormSection.classList.remove("hidden");
   clearAlert(dom.vehicleDetailsError);
-  if (dom.vehicleDetailsLoading) dom.vehicleDetailsLoading.classList.remove("hidden");
-  if (dom.vehicleDetailsContent) dom.vehicleDetailsContent.classList.add("hidden");
+  if (dom.vehicleDetailsLoading) dom.vehicleDetailsLoading.classList.add("hidden");
 
-  try {
-    const vehicle = await apiClient.get(`/vehicles/${vehicleId}`);
-    if (requestToken !== state.lookupToken) return;
-
-    state.currentVehicle = vehicle;
-    renderVehicleDetails(vehicle);
+  if (state.currentVehicle) {
+    renderVehicleDetails(state.currentVehicle);
     if (dom.vehicleDetailsContent) dom.vehicleDetailsContent.classList.remove("hidden");
-    if (dom.accidentFormSection) dom.accidentFormSection.classList.remove("hidden");
-
-    await loadAllHistoryTabs(vehicleId, requestToken);
-  } catch (err) {
-    if (requestToken !== state.lookupToken) return;
-    showAlert(dom.vehicleDetailsError, getErrorMessage(err, "Failed to load vehicle details."), "error");
-  } finally {
-    if (requestToken === state.lookupToken && dom.vehicleDetailsLoading) {
-      dom.vehicleDetailsLoading.classList.add("hidden");
-    }
   }
+
+  await loadAllHistoryTabs(vehicleId, requestToken);
 }
 
 /**
@@ -540,7 +499,7 @@ async function handleDeleteAccident(record, deleteBtn) {
   setButtonLoading(deleteBtn, true, "Deleting...");
 
   try {
-    await apiClient.delete(`/accidents/${record.id}`);
+    await apiClient.del(`/accidents/${record.id}`);
     showToast("Accident report deleted.", "success");
 
     if (dom.accidentEditId && dom.accidentEditId.value === record.id) {

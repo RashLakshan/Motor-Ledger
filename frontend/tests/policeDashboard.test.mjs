@@ -34,16 +34,28 @@ test("policeDashboard.js enforces police_officer role and uses safe DOM renderin
 test("policeDashboard.js implements all required backend endpoints and schemas", () => {
   const js = fs.readFileSync(POLICE_JS_PATH, "utf8");
   assert.match(js, /\/vehicles\/lookup\?plate_number=/);
-  assert.match(js, /\/vehicles\/\$\{vehicleId\}/);
+  assert.doesNotMatch(js, /apiClient\.get\(`\/vehicles\/\$\{vehicleId\}`\)/);
   assert.match(js, /\/vehicles\/\$\{vehicleId\}\/ownership-history/);
-  assert.match(js, /\/insurances\/vehicle\/\$\{vehicleId\}/);
-  assert.match(js, /\/service-records\/vehicle\/\$\{vehicleId\}/);
-  assert.match(js, /\/inspections\/vehicle\/\$\{vehicleId\}/);
+  assert.doesNotMatch(js, /\/insurances\/vehicle\//);
+  assert.doesNotMatch(js, /\/service-records\/vehicle\//);
+  assert.doesNotMatch(js, /\/inspections\/vehicle\//);
   assert.match(js, /\/accidents\/vehicle\/\$\{vehicleId\}/);
   assert.match(js, /apiClient\.post\("\/accidents"/);
   assert.match(js, /apiClient\.get\("\/accidents\/my-accidents"\)/);
   assert.match(js, /apiClient\.patch\(`\/accidents\/\$\{editId\}`/);
-  assert.match(js, /apiClient\.delete\(`\/accidents\/\$\{record\.id\}`\)/);
+  assert.match(js, /apiClient\.del\(`\/accidents\/\$\{record\.id\}`\)/);
+  assert.doesNotMatch(js, /apiClient\.delete\(/);
+});
+
+test("policeDashboard.js uses actual lookup fields and guards against duplicates/stale responses", () => {
+  const js = fs.readFileSync(POLICE_JS_PATH, "utf8");
+  assert.match(js, /vehicle\.reg_status/);
+  assert.match(js, /vehicle\.vin_chassis/);
+  assert.match(js, /vehicle\.engine_no/);
+  assert.match(js, /state\.lookupToken/);
+  assert.match(js, /state\.isSavingAccident/);
+  assert.match(js, /state\.deletingAccidentId/);
+  assert.match(js, /created_by/);
 });
 
 test("domMock supports safe table and badge DOM construction", () => {
